@@ -228,6 +228,7 @@ struct PostGridView: View {
         Button("Make First Photo") {
             store.movePhoto(photo.id, in: postID, toPosition: 1)
         }
+        Button("Duplicate as Single Slide") { store.duplicateAsSingleSlide(photo.id, in: postID) }
         Divider()
         if photo.isCanvas {
             Button("Break Canvas Apart") { store.breakCanvasApart(photo.id, in: postID) }
@@ -331,6 +332,7 @@ private struct SelectionBar: View {
         .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
         .padding(.bottom, 16)
+        .modifier(NarrowAreaScroll())
     }
 }
 
@@ -378,5 +380,18 @@ private struct LayoutPickingBar: View {
         .overlay { Capsule().strokeBorder(.separator, lineWidth: 0.5) }
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
         .padding(.bottom, 16)
+        .modifier(NarrowAreaScroll())
+    }
+}
+
+/// Lets a bar of buttons that never shrinks give way to a narrow work area: it keeps its size when there is room,
+/// and scrolls sideways when there is not, so it can never push the settings panel out of the window.
+private struct NarrowAreaScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        ViewThatFits(in: .horizontal) {
+            content
+            ScrollView(.horizontal, showsIndicators: false) { content }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity)
     }
 }

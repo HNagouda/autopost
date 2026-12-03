@@ -12,6 +12,8 @@ final class EditorSession {
     // Which photo of the open canvas or stack is selected, by its place in `images`.
     var selectedImageIndex: Int?
     var isShowingGrid = false
+    // How large the canvas is drawn; kept while moving between photos, back to fit when the editor closes.
+    var zoom = CanvasZoom.fit
     // Set to ask the inspector to put the cursor in the selected box's text; the inspector clears it.
     var wantsTextFocus = false
     // The crop while it is being drawn. It is only written to the photo when the user applies it.
@@ -40,6 +42,7 @@ final class EditorSession {
 
     func close() {
         photoID = nil
+        zoom = .fit
         selectedTextBoxID = nil
         selectedImageIndex = nil
         cancelCrop()

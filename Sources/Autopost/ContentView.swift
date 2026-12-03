@@ -11,6 +11,7 @@ struct ContentView: View {
     @AppStorage(TourView.seenKey) private var seenTourEdition = 0
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
     @AppStorage(PhonePreviewView.shownKey) private var isPhoneShown = false
+    @AppStorage(PhonePreviewView.widthKey) private var phoneWidth = PanelWidth.standard
     @State private var isInspectorShown = true
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var panelKeyMonitor: Any?
@@ -30,9 +31,9 @@ struct ContentView: View {
                 workArea
                 // Next to the photos and the settings, so a border or text change shows on the phone as it happens.
                 if isPhoneShown {
-                    Divider()
+                    PanelResizeHandle(width: $phoneWidth)
                     PhonePreviewView()
-                        .frame(width: PhonePreviewView.panelWidth)
+                        .frame(width: PanelWidth.clamped(phoneWidth))
                         .transition(.move(edge: .trailing))
                 }
             }
@@ -288,5 +289,42 @@ struct FlexibleToolbarSpace: ToolbarContent {
         #else
         ToolbarItem { EmptyView() }
         #endif
+    }
+}
+
+/// The edge between the photos and the phone panel. Dragging it left makes the phone larger; a double click puts
+/// it back to the standard size.
+private struct PanelResizeHandle: View {
+    @Binding var width: Double
+    @State private var startWidth: Double?
+    @State private var isHovering = false
+
+    var body: some View {
+        Divider()
+            .overlay {
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(width: 8)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        guard inside != isHovering else { return }
+                        isHovering = inside
+                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    }
+                    .onTapGesture(count: 2) { width = PanelWidth.standard }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = startWidth ?? PanelWidth.clamped(width)
+                                startWidth = start
+                                width = PanelWidth.dragged(from: start, by: value.translation.width)
+                            }
+                            .onEnded { _ in startWidth = nil }
+                    )
+                    .onDisappear {
+                        if isHovering { NSCursor.pop(); isHovering = false }
+                    }
+                    .help("Drag to resize the phone. Double-click to reset.")
+            }
     }
 }

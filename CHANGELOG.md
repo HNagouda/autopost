@@ -2,6 +2,13 @@
 
 What changed in each version of Autopost, newest first. Every release is on the [releases page](https://github.com/HNagouda/autopost/releases) with the app to download.
 
+## Unreleased
+
+- The editor has a zoom menu under the canvas: Fit to Screen shows the whole run of slides at once, so it is clear where each one is cut, and Full Height and larger sizes scroll.
+- Slides can be reordered by dragging them in the filmstrip under the canvas.
+- Duplicate as Single Slide puts a copy of a photo, or the first photo of a canvas, on a slide of its own right after it.
+- The phone beside the photos can be made larger by dragging its edge, and the bars under the grid scroll when the window is narrow instead of pushing the settings out of view.
+
 ## 1.3.1
 
 - The Blur label in a canvas photo's settings stays on one line, instead of wrapping in the middle of the word.
