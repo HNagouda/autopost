@@ -129,6 +129,17 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+extension Photo {
+    /// A new entry with this photo alone on one slide, keeping its border, crop and camera settings. Taken from a
+    /// canvas, a stack or a photo split across slides it is the first photo only. Its text boxes come along only
+    /// when it was already on one slide, because their places depend on the slides they were laid out across.
+    public func duplicatedAsSingleSlide() -> Photo {
+        var copy = unstackedSingle.duplicated()
+        if slideCount > 1 || !stacked.isEmpty { copy.textBoxes = [] }
+        return copy
+    }
+}
+
 public struct Post: Codable, Identifiable, Equatable, Sendable {
     public var id = UUID()
     public var name: String

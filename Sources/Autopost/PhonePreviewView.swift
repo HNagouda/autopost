@@ -21,8 +21,7 @@ enum PhoneScheme: String, CaseIterable {
 /// as the frame changes.
 struct PhonePreviewView: View {
     static let shownKey = "isPhonePreviewShown"
-    // Wide enough for the controls on one row and a phone that is still readable.
-    static let panelWidth = 320.0
+    static let widthKey = "phonePanelWidth"
     // Used by ⇧P and the menu command alike, so the panel slides the same way from both.
     static let panelAnimation = Animation.easeOut(duration: 0.25)
 
@@ -46,7 +45,7 @@ struct PhonePreviewView: View {
             controls
             GeometryReader { geometry in
                 let phone = CGSize(width: Self.screenSize.width + 2 * Self.bezel, height: Self.screenSize.height + 2 * Self.bezel)
-                let scale = max(min(geometry.size.width / phone.width, geometry.size.height / phone.height, 1.2), Self.minimumScale)
+                let scale = max(min(geometry.size.width / phone.width, geometry.size.height / phone.height, 2), Self.minimumScale)
                 phoneBody
                     .scaleEffect(scale)
                     .frame(width: geometry.size.width, height: geometry.size.height)

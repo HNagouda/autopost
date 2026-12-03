@@ -20,6 +20,21 @@ extension LibraryStore {
         toast = Toast(message: "Added \(Self.photoCount(photos.count)) to “\(post.name)”", systemImage: "photo.badge.plus")
     }
 
+    /// Puts a copy of the photo on one slide of its own right after it, so the same picture can be a canvas or a
+    /// panorama and also appear plain. One undo step.
+    func duplicateAsSingleSlide(_ photoID: Photo.ID, in postID: Post.ID) {
+        guard let photo = photo(photoID, in: postID) else { return }
+        let copy = photo.duplicatedAsSingleSlide()
+        asOneUndoStep {
+            update(postID) { post in
+                guard let index = post.photos.firstIndex(where: { $0.id == photoID }) else { return }
+                post.photos.insert(copy, at: index + 1)
+            }
+        }
+        selectedPhotoIDs = [copy.id]
+        toast = Toast(message: "Duplicated \(photo.url.lastPathComponent) on one slide", systemImage: "plus.square.on.square", undoDepth: undoDepth)
+    }
+
     func addPhotosToSelectedPost(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         if let id = selectedPostID {

@@ -70,10 +70,14 @@ struct PhotoEditorView: View {
                 width: geometry.size.width - 2 * Self.canvasPadding,
                 height: geometry.size.height - 2 * Self.canvasPadding
             )
-            // A canvas of many slides fitted to the window would be a thin strip, too small to place photos on. It
-            // keeps the full height instead and scrolls sideways.
-            let isScrolling = photo.isCanvas && available.height * ratio > available.width
-            let width = isScrolling ? max(available.height * ratio, 1) : max(min(available.width, available.height * ratio), 1)
+            // Fit shows the whole sequence shrunk to the window, so it is clear where each slide is cut. Full Height keeps
+            // the window's height instead, which for a canvas of many slides is wider than the window.
+            let fitWidth = max(min(available.width, available.height * ratio), 1)
+            let fullHeightWidth = max(available.height * ratio, 1)
+            let width = editor.zoom.width(fitting: fitWidth, fullHeight: fullHeightWidth)
+            let isScrolling = editor.zoom.needsScrolling(
+                canvas: (width, width / ratio), in: (geometry.size.width, geometry.size.height), padding: Self.canvasPadding
+            )
             let layout = FramedPhotoView.layout(
                 photo: photo, frame: frame, thumbnails: loaded, cameraNames: cameraNames, slideWidth: width / Double(photo.slideCount)
             )
@@ -93,10 +97,10 @@ struct PhotoEditorView: View {
 
             Group {
                 if isScrolling {
-                    ScrollView(.horizontal) {
+                    ScrollView([.horizontal, .vertical]) {
                         framed
-                            .padding(.horizontal, Self.canvasPadding)
-                            .frame(height: geometry.size.height)
+                            .padding(Self.canvasPadding)
+                            .frame(minWidth: geometry.size.width, minHeight: geometry.size.height)
                     }
                 } else {
                     framed.frame(width: geometry.size.width, height: geometry.size.height)
@@ -118,6 +122,7 @@ struct PhotoEditorView: View {
         if !photo.isCanvas {
             Button("Crop Photo") { editor.crop(photo.id, in: store, postID: postID) }
         }
+        Button("Duplicate as Single Slide") { store.duplicateAsSingleSlide(photo.id, in: postID) }
         Divider()
         Toggle("Show Grid", isOn: Binding(get: { editor.isShowingGrid }, set: { editor.isShowingGrid = $0 }))
     }
@@ -262,7 +267,17 @@ private struct FilmstripToggle: View {
     @Environment(EditorSession.self) private var editor
 
     var body: some View {
-        HStack {
+        @Bindable var editor = editor
+        return HStack {
+            Picker("Zoom", selection: $editor.zoom) {
+                ForEach(CanvasZoom.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .controlSize(.small)
+            .fixedSize()
+            .help("How large the canvas is drawn. Fit to Screen shows all of it; larger sizes scroll.")
+            .accessibilityLabel("Canvas zoom")
             Spacer()
             Button {
                 editor.isFilmstripShown.toggle()
@@ -279,7 +294,7 @@ private struct FilmstripToggle: View {
             .accessibilityLabel(editor.isFilmstripShown ? "Hide filmstrip" : "Show filmstrip")
         }
         .padding(.horizontal, 12)
-        .frame(height: 22)
+        .frame(height: 26)
         .overlay(alignment: .top) { Divider() }
     }
 }
@@ -289,13 +304,25 @@ private struct Filmstrip: View {
 
     // Tall enough to recognise a photo, short enough to leave the canvas most of the window.
     private static let height = 84.0
+    private static let spacing = 10.0
+    // Past the last slide, so a slide can be dropped at the end of the carousel.
+    private static let endZoneWidth = 48.0
 
     @Environment(EditorSession.self) private var editor
+    @Environment(LibraryStore.self) private var store
+    @Environment(ThumbnailStore.self) private var thumbnails
+    // The slide the dragged one would go in front of; nil while no drag is over the strip.
+    @State private var dropTarget: DropTarget?
+
+    private enum DropTarget: Equatable {
+        case before(Photo.ID)
+        case end
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
+                HStack(spacing: Self.spacing) {
                     ForEach(post.photos) { photo in
                         FramedPhotoView(photo: photo, frame: post.frame, showsSeams: true)
                             .frame(height: Self.height - 24)
@@ -303,9 +330,24 @@ private struct Filmstrip: View {
                                 Rectangle().strokeBorder(Color.accentColor, lineWidth: editor.photoID == photo.id ? 2.5 : 0)
                             }
                             .opacity(editor.photoID == photo.id ? 1 : 0.7)
+                            .overlay(alignment: .leading) { insertionMark(visible: dropTarget == .before(photo.id)) }
                             .id(photo.id)
                             .onTapGesture { editor.open(photo.id) }
+                            .draggable(PhotoDrag.payload(for: photo.id)) { dragPreview(photo) }
+                            .dropDestination(for: String.self) { items, _ in
+                                move(items, before: photo.id)
+                            } isTargeted: { isTargeted in
+                                if isTargeted { dropTarget = .before(photo.id) } else if dropTarget == .before(photo.id) { dropTarget = nil }
+                            }
                     }
+                    Color.clear
+                        .frame(width: Self.endZoneWidth, height: Self.height - 24)
+                        .overlay(alignment: .leading) { insertionMark(visible: dropTarget == .end) }
+                        .dropDestination(for: String.self) { items, _ in
+                            move(items, before: nil)
+                        } isTargeted: { isTargeted in
+                            if isTargeted { dropTarget = .end } else if dropTarget == .end { dropTarget = nil }
+                        }
                 }
                 .padding(.horizontal, 16)
                 // The open photo slides to its new place when the number keys move it.
@@ -316,5 +358,39 @@ private struct Filmstrip: View {
                 withAnimation { proxy.scrollTo(editor.photoID, anchor: .center) }
             }
         }
+    }
+
+    /// The bar that shows where a dragged slide will land, like the one in the grid.
+    @ViewBuilder
+    private func insertionMark(visible: Bool) -> some View {
+        if visible {
+            Capsule()
+                .fill(Color.accentColor)
+                .frame(width: 4)
+                .offset(x: -Self.spacing / 2 - 2)
+        }
+    }
+
+    /// Moves the dragged slide in front of `target`, or to the end. Only slides of this app are accepted.
+    private func move(_ items: [String], before target: Photo.ID?) -> Bool {
+        dropTarget = nil
+        let ids = Set(items.compactMap(PhotoDrag.photoID(from:))).intersection(post.photos.map(\.id))
+        guard !ids.isEmpty else { return false }
+        store.reorderPhotos(ids, in: post.id, before: target)
+        return true
+    }
+
+    /// Drawn from the thumbnail directly, because a drag preview is rendered outside the window and has none of its
+    /// environment.
+    private func dragPreview(_ photo: Photo) -> some View {
+        Group {
+            if let image = thumbnails.croppedImage(for: photo.url, crop: photo.crop) {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 90, height: 90)
+            }
+        }
+        .padding(8)
     }
 }
