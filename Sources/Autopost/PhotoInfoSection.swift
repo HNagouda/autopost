@@ -5,8 +5,12 @@ import SwiftUI
 /// What the open photo's file says about itself: size, when and where it was taken, and with what. Read only.
 struct PhotoInfoSection: View {
     let photo: Photo
+    // Set while the open photo is an info slide: the rows that appear on it get a checkbox, and unticking one takes
+    // that line off the slide.
+    var hidden: Binding<Set<InfoField>>?
 
     @Environment(ThumbnailStore.self) private var thumbnails
+    @Environment(LibraryStore.self) private var store
     @State private var info: PhotoInfo?
     @State private var isUnreadable = false
 
@@ -21,6 +25,11 @@ struct PhotoInfoSection: View {
             }
         } header: {
             Text(photo.isStack ? "Info for the top photo" : photo.isCanvas ? "Info for the first photo" : "Info")
+        } footer: {
+            if hidden != nil {
+                Text("Untick a row to take it off the info slide. Where the photo was taken is never shown.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         // Reading the metadata touches the disk, which for a photo on a slow drive is worth keeping off the main thread.
         .task(id: photo.url) {
@@ -36,30 +45,63 @@ struct PhotoInfoSection: View {
         }
     }
 
+    /// A row of the section. On an info slide a row that can appear on it starts with a checkbox, and a row that is
+    /// unticked is dimmed.
+    @ViewBuilder
+    private func row(_ title: String, _ value: String, field: InfoField? = nil) -> some View {
+        if let hidden, let field {
+            let isShown = !hidden.wrappedValue.contains(field)
+            HStack(spacing: 8) {
+                Toggle(title, isOn: Binding(
+                    get: { isShown },
+                    set: { shown in
+                        if shown { hidden.wrappedValue.remove(field) } else { hidden.wrappedValue.insert(field) }
+                    }
+                ))
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .help(isShown ? "Shown on the info slide" : "Not on the info slide")
+                LabeledContent(title, value: value)
+                    .opacity(isShown ? 1 : 0.4)
+            }
+        } else {
+            LabeledContent(title, value: value)
+        }
+    }
+
     @ViewBuilder
     private func rows(_ info: PhotoInfo) -> some View {
-        LabeledContent("File", value: photo.url.lastPathComponent)
-        LabeledContent("Size") {
-            Text("\(Int(info.pixelSize.width)) × \(Int(info.pixelSize.height))  ·  \(info.megapixels.formatted(.number.precision(.fractionLength(1)))) MP")
-        }
-        LabeledContent("Aspect ratio", value: info.ratioLabel)
+        let shot = photo.cameraSettings(exif: thumbnails.thumbnail(for: photo.url)?.exif ?? CameraSettings(), cameraNames: store.cameraNames)
+        row("File", photo.url.lastPathComponent)
+        row("Size", "\(Int(info.pixelSize.width)) × \(Int(info.pixelSize.height))  ·  \(info.megapixels.formatted(.number.precision(.fractionLength(1)))) MP", field: .size)
+        row("Aspect ratio", info.ratioLabel)
         if let fileSize = info.fileSize {
-            LabeledContent("File size", value: Int64(fileSize).formatted(.byteCount(style: .file)))
+            row("File size", Int64(fileSize).formatted(.byteCount(style: .file)))
         }
         if let taken = info.takenLabel {
-            LabeledContent("Taken", value: taken)
+            row("Taken", taken, field: .date)
         }
-        if let camera = info.camera {
-            LabeledContent("Camera", value: camera)
-        }
-        if let lens = info.lens {
-            LabeledContent("Lens", value: lens)
-        }
-        if let exposure = exposure {
-            LabeledContent("Exposure", value: exposure)
+        if hidden != nil {
+            // Each setting on its own row, so each can be switched off alone. Shown as the slide prints them.
+            if let camera = shot.camera { row("Camera", camera, field: .camera) }
+            if let lens = info.lens { row("Lens", lens, field: .lens) }
+            if let aperture = shot.aperture { row("Aperture", aperture, field: .aperture) }
+            if let shutter = shot.shutter { row("Shutter speed", shutter, field: .shutter) }
+            if let iso = shot.iso { row("ISO", iso, field: .iso) }
+            if let focal = shot.focalLength { row("Focal length", focal, field: .focalLength) }
+        } else {
+            if let camera = info.camera {
+                row("Camera", camera)
+            }
+            if let lens = info.lens {
+                row("Lens", lens)
+            }
+            if let exposure = exposure {
+                row("Exposure", exposure)
+            }
         }
         if let place = info.place {
-            LabeledContent("Place", value: place)
+            row("Place", place)
         }
         if let latitude = info.latitude, let longitude = info.longitude {
             LabeledContent("Location") {

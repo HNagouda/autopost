@@ -114,6 +114,7 @@ struct PhotoEditorView: View {
     @ViewBuilder
     private func canvasMenu(photo: Photo) -> some View {
         Button("Add Text Box") { editor.addTextBox(in: store, postID: postID) }
+        Button("Add Info Slide") { if let id = store.addInfoSlide(after: photo.id, in: postID) { editor.open(id) } }
         Button("Paste") { editor.paste(in: store, postID: postID) }
         if !photo.isCanvas {
             Button("Crop Photo") { editor.crop(photo.id, in: store, postID: postID) }

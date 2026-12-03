@@ -61,6 +61,12 @@ struct FramedPhotoView: View, Equatable {
                         blurRadius: layout.blurRadii.indices.contains(index) ? layout.blurRadii[index] : 0
                     )
                 }
+                if photo.isInfoSlide {
+                    InfoSlideOverlay(
+                        photo: photo, image: images.first ?? nil, size: layout.canvasSize, hidden: photo.infoHidden, style: photo.infoStyle,
+                        settings: photo.cameraSettings(exif: (loaded.first ?? nil)?.exif ?? CameraSettings(), cameraNames: cameraNames)
+                    )
+                }
                 let boxes = textBoxes(loaded.first ?? nil, cameraNames: cameraNames, layout: layout)
                 if !boxes.isEmpty {
                     textLayer(boxes, size: layout.canvasSize, slideCount: layout.slideCount)
@@ -106,6 +112,8 @@ struct FramedPhotoView: View, Equatable {
 
     /// The caption text, from the EXIF and what the user typed over it, as the exporter prints it.
     static func caption(photo: Photo, frame: FrameSettings, thumbnail: ThumbnailStore.Thumbnail?, cameraNames: [String: String]) -> String? {
+        // The info slide prints the settings as a table instead.
+        guard !photo.isInfoSlide else { return nil }
         let settings = photo.cameraSettings(exif: thumbnail?.exif ?? CameraSettings(), cameraNames: cameraNames)
         return frame.caption(exifLine: settings.line)
     }
@@ -203,5 +211,49 @@ extension FrameColor {
     init(_ color: Color) {
         let resolved = NSColor(color).usingColorSpace(.sRGB) ?? .white
         self.init(red: resolved.redComponent, green: resolved.greenComponent, blue: resolved.blueComponent)
+    }
+}
+
+/// The blurred backdrop and the table of an info slide, drawn by the same code that writes the JPEG.
+private struct InfoSlideOverlay: View {
+    let photo: Photo
+    let image: CGImage?
+    let size: CGSize
+    let hidden: Set<InfoField>
+    let style: InfoStyle
+    let settings: CameraSettings
+
+    @State private var info: PhotoInfo?
+    @State private var overlay: CGImage?
+
+    private struct Key: Hashable {
+        var url: URL
+        var width: Int
+        var height: Int
+        var imageWidth: Int
+        var settings: CameraSettings
+        var hidden: Set<InfoField>
+        var style: InfoStyle
+    }
+
+    private var key: Key {
+        Key(url: photo.url, width: Int(size.width.rounded()), height: Int(size.height.rounded()), imageWidth: image?.width ?? 0, settings: settings, hidden: hidden, style: style)
+    }
+
+    var body: some View {
+        ZStack {
+            if let overlay {
+                Image(decorative: overlay, scale: 1).resizable()
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .task(id: key) {
+            // Reading the metadata touches the disk, so it stays off the main thread.
+            let url = photo.url
+            if info == nil { info = try? await Task.detached { try PhotoInfo(url: url) }.value }
+            guard let image else { return }
+            overlay = InfoCardRenderer.overlay(photo: image, card: InfoCard.make(settings: settings, info: info, hidden: hidden, style: style), size: size)
+        }
     }
 }

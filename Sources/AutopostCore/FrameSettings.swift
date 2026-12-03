@@ -11,7 +11,7 @@ public enum CaptionMode: String, Codable, CaseIterable, Sendable {
     case custom
 }
 
-public struct FrameColor: Codable, Equatable, Sendable {
+public struct FrameColor: Codable, Hashable, Sendable {
     public var red: Double
     public var green: Double
     public var blue: Double

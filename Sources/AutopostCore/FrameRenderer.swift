@@ -17,7 +17,8 @@ public enum FrameRenderer {
 
     /// `images` are the cropped photos of `layout.imageRects`, in the same order. Each fills its rect, centred.
     public static func render(
-        images: [CGImage], layout: FrameLayout, frame: FrameSettings, caption: String?, textBoxes: [TextBox], isSharpening: Bool
+        images: [CGImage], layout: FrameLayout, frame: FrameSettings, caption: String?, textBoxes: [TextBox], isSharpening: Bool,
+        infoCard: InfoCard? = nil
     ) -> CGImage? {
         let width = Int(layout.canvasSize.width.rounded())
         let height = Int(layout.canvasSize.height.rounded())
@@ -41,6 +42,10 @@ public enum FrameRenderer {
                 photo, filling: flipped(rect, canvasHeight: canvas.height), mat: mat.map { flipped($0, canvasHeight: canvas.height) },
                 in: context, frame: frame, slideWidth: canvas.width / Double(max(layout.slideCount, 1))
             )
+        }
+
+        if let infoCard, let overlay = InfoCardRenderer.overlay(photo: first, card: infoCard, size: canvas.size) {
+            context.draw(overlay, in: canvas)
         }
 
         let captionBoxes = caption.flatMap { frame.captionBox($0, in: layout) }.map { [$0] } ?? []
@@ -99,7 +104,7 @@ public enum FrameRenderer {
     }
 
     /// The photo scaled to cover the whole canvas and blurred, like the soft backdrop in story apps.
-    private static func blurredFill(_ image: CGImage, canvas: CGRect) -> CGImage? {
+    static func blurredFill(_ image: CGImage, canvas: CGRect, sigmaFraction: Double = blurRadiusFraction) -> CGImage? {
         let source = CIImage(cgImage: image)
         let scale = max(canvas.width / source.extent.width, canvas.height / source.extent.height)
         let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
@@ -109,7 +114,7 @@ public enum FrameRenderer {
         ))
         let blurred = centered
             .clampedToExtent()
-            .applyingGaussianBlur(sigma: blurRadiusFraction * canvas.width)
+            .applyingGaussianBlur(sigma: sigmaFraction * canvas.width)
             .cropped(to: canvas)
         return ciContext.createCGImage(blurred, from: canvas)
     }

@@ -18,6 +18,12 @@ struct PhotoInspector: View {
                 // A canvas has no border or caption of its own: its photos are placed by hand.
                 if photo.isCanvas {
                     CanvasInspectorSection(postID: postID, photo: photo)
+                } else if photo.isInfoSlide {
+                    // The photo fills the slide, so border and position do not apply; what to show does, and that is
+                    // chosen with the checkboxes in the Info section, which comes first here.
+                    PhotoInfoSection(photo: photo, hidden: infoHidden(of: photo))
+                    infoStyle(photo: photo)
+                    cameraSettings(photo: photo, post: post)
                 } else {
                     adjustments(photo: photo, post: post)
                     cameraSettings(photo: photo, post: post)
@@ -27,7 +33,9 @@ struct PhotoInspector: View {
                     TextBoxInspector(postID: postID, photoID: photoID, box: box)
                 }
                 // Last, as in Lightroom's Metadata panel: reference, not a setting.
-                PhotoInfoSection(photo: infoPhoto(of: photo))
+                if !photo.isInfoSlide {
+                    PhotoInfoSection(photo: infoPhoto(of: photo))
+                }
             }
             .formStyle(.grouped)
             .amoledBackground(theme)
@@ -148,6 +156,40 @@ struct PhotoInspector: View {
         )
     }
 
+    /// The font and the colours of the info slide. Each change redraws the slide at once.
+    private func infoStyle(photo: Photo) -> some View {
+        func color(_ keyPath: WritableKeyPath<InfoStyle, FrameColor>) -> Binding<Color> {
+            Binding(
+                get: { Color(rgb: store.photo(photoID, in: postID)?.infoStyle[keyPath: keyPath] ?? InfoStyle()[keyPath: keyPath]) },
+                set: { new in store.updatePhoto(photoID, in: postID) { $0.infoStyle[keyPath: keyPath] = FrameColor(new) } }
+            )
+        }
+        return Section {
+            FontFamilyPicker(selection: Binding(
+                get: { store.photo(photoID, in: postID)?.infoStyle.fontFamily ?? TextBox.systemFontFamily },
+                set: { family in store.updatePhoto(photoID, in: postID) { $0.infoStyle.fontFamily = family } }
+            ))
+            ColorPicker("Text", selection: color(\.textColor), supportsOpacity: false)
+            ColorPicker("Icons", selection: color(\.iconColor), supportsOpacity: false)
+            ColorPicker("Backdrop", selection: color(\.backdropColor), supportsOpacity: false)
+            Button("Reset Style") { store.updatePhoto(photoID, in: postID) { $0.infoStyle = InfoStyle() } }
+                .disabled(photo.infoStyle == InfoStyle())
+        } header: {
+            Text("Info slide style")
+        } footer: {
+            Text("Backdrop is the shade over the blurred part of the photo. Keep it far from the text colour so the table stays readable.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// What the info slide leaves out, as the Info section's checkboxes change it.
+    private func infoHidden(of photo: Photo) -> Binding<Set<InfoField>> {
+        Binding(
+            get: { store.photo(photoID, in: postID)?.infoHidden ?? [] },
+            set: { hidden in store.updatePhoto(photoID, in: postID) { $0.infoHidden = hidden } }
+        )
+    }
+
     private func textBoxes(photo: Photo) -> some View {
         Section("Text") {
             ForEach(photo.textBoxes) { box in
@@ -163,6 +205,10 @@ struct PhotoInspector: View {
             }
             Button("Add Text Box", systemImage: "plus") { editor.addTextBox(in: store, postID: postID) }
                 .help("New boxes copy the last one you placed, in the same spot (⌘T)")
+            Button("Add Info Slide", systemImage: "info.square") {
+                if let id = store.addInfoSlide(after: photoID, in: postID) { editor.open(id) }
+            }
+            .help("Add a slide after this photo with its camera, lens, aperture, shutter and ISO over a blurred part of it")
         }
     }
 }

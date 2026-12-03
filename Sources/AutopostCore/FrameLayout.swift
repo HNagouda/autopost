@@ -124,6 +124,12 @@ public struct FrameLayout: Equatable, Sendable {
             self.init(canvasBoxes: photo.boxes, slideCount: photo.slideCount, frame: frame, canvasWidth: canvasWidth)
         } else if photo.isStack {
             self.init(stackedImageSizes: imageSizes, frame: frame, canvasWidth: canvasWidth, hasCaption: hasCaption)
+        } else if photo.isInfoSlide {
+            // The photo covers the whole slide, cropped to its shape, because the table and the blurred backdrop are
+            // drawn over all of it.
+            self.init(imageSize: imageSizes.first ?? CGSize(width: 3, height: 2), frame: frame, canvasWidth: canvasWidth, slideCount: 1)
+            imageRect = CGRect(origin: .zero, size: canvasSize)
+            imageRects = [imageRect]
         } else {
             self.init(imageSize: imageSizes.first ?? CGSize(width: 3, height: 2), frame: frame, canvasWidth: canvasWidth,
                       hasCaption: hasCaption, slideCount: photo.slideCount)
