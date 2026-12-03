@@ -225,6 +225,7 @@ struct PostGridView: View {
         if !photo.isCanvas {
             Button("Crop Photo") { editor.crop(photo.id, in: store, postID: postID) }
         }
+        Button("Add Info Slide") { if let id = store.addInfoSlide(after: photo.id, in: postID) { editor.open(id) } }
         Button("Make First Photo") {
             store.movePhoto(photo.id, in: postID, toPosition: 1)
         }
@@ -315,6 +316,10 @@ private struct SelectionBar: View {
                 // Shown even when the selection can't be stacked yet, so the layout is in sight from the first click.
                 Button("Stack", systemImage: "square.stack") { store.startStacking(in: post.id) }
                     .help("Put two or three photos on one slide, above each other (⌘G)")
+            }
+            if let photo = selected.first, selected.count == 1 {
+                Button("Info Slide", systemImage: "info.square") { if let id = store.addInfoSlide(after: photo.id, in: post.id) { editor.open(id) } }
+                    .help("Add a slide after this photo with the camera, lens, aperture, shutter and ISO over a blurred part of it")
             }
             Button("Remove", systemImage: "trash", role: .destructive) {
                 store.removePhotos(store.selectedPhotoIDs, from: post.id)

@@ -2,6 +2,12 @@
 
 What changed in each version of Autopost, newest first. Every release is on the [releases page](https://github.com/HNagouda/autopost/releases) with the app to download.
 
+## Unreleased
+
+- Add Info Slide, in the photo's menu, the selection bar and the settings, adds a slide after the photo that prints its aperture, shutter speed, ISO, focal length, camera, lens, date and size over a blurred part of the picture. The size comes with its megapixels.
+- Each row of the Info section has a checkbox: untick one and its line leaves the slide. The font and the colours of the text, the icons and the backdrop can be changed, and a place or a position is never printed.
+- Camera models known only by a code get their usual names, such as ILCE-7RM6 as Sony A7R VI. A name typed in the post's settings still wins.
+
 ## 1.3.1
 
 - The Blur label in a canvas photo's settings stays on one line, instead of wrapping in the middle of the word.

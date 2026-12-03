@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The same type holds what the EXIF says and what the user typed over it for one photo. In the overrides, nil means
 /// "use the EXIF", which is also how a film scan with no EXIF gets its settings: every field is typed in.
-public struct CameraSettings: Codable, Equatable, Sendable {
+public struct CameraSettings: Codable, Hashable, Sendable {
     public var camera: String?
     public var focalLength: String?
     public var aperture: String?
@@ -48,11 +48,15 @@ public struct CameraSettings: Codable, Equatable, Sendable {
 
 extension Photo {
     /// What this photo's caption prints in camera settings mode: the EXIF with the camera renamed
-    /// (ILCE-6400 to Sony a6400, say), then the photo's own typed settings on top.
+    /// (ILCE-6400 to Sony a6400, say, by the user's names first, then by the built-in ones), then the photo's own typed settings on top.
     public func cameraSettings(exif: CameraSettings, cameraNames: [String: String]) -> CameraSettings {
         var renamed = exif
-        if let model = exif.camera, let name = cameraNames[model], !name.trimmingCharacters(in: .whitespaces).isEmpty {
-            renamed.camera = name
+        if let model = exif.camera {
+            if let name = cameraNames[model], !name.trimmingCharacters(in: .whitespaces).isEmpty {
+                renamed.camera = name
+            } else if let name = CameraModelNames.name(for: model) {
+                renamed.camera = name
+            }
         }
         return renamed.overridden(by: cameraOverrides)
     }

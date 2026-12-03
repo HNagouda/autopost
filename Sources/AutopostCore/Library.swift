@@ -67,6 +67,14 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
     // Set while a canvas is a grid: the space around and between its photos, in slide widths. The boxes are then
     // worked out from it, so the grid re-flows when slides or photos are added. Nil when photos are placed by hand.
     public var gridSpacing: Double?
+    // Set on a slide made to show the shot's settings over a blurred part of the photo. It is a copy of the photo
+    // on one slide, and the table on it is worked out from the file's own metadata when it is drawn.
+    public var infoSlide = false
+    // The things the user switched off on this info slide. Empty shows everything, which is also what a slide
+    // saved before there were choices shows.
+    public var infoHidden: Set<InfoField> = []
+    // The font and colours of the table and its backdrop on an info slide.
+    public var infoStyle = InfoStyle()
 
     public init(url: URL) {
         self.url = url
@@ -78,6 +86,9 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
         url = try container.decode(URL.self, forKey: .url)
         adjustments = try container.decode(.adjustments, default: PhotoAdjustments())
         textBoxes = try container.decode(.textBoxes, default: [])
+        infoSlide = try container.decode(.infoSlide, default: false)
+        infoHidden = try container.decode(.infoHidden, default: [])
+        infoStyle = try container.decode(.infoStyle, default: InfoStyle())
         // A hand-edited or damaged file must not turn into a zero or NaN layout, so a crop that is not a valid part
         // of the photo is dropped.
         let decodedCrop = try container.decode(.crop, default: CropRect.full)
@@ -125,6 +136,9 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
         copy.stacked = stacked.map { $0.duplicated() }
         copy.boxes = boxes
         copy.gridSpacing = gridSpacing
+        copy.infoSlide = infoSlide
+        copy.infoHidden = infoHidden
+        copy.infoStyle = infoStyle
         return copy
     }
 }

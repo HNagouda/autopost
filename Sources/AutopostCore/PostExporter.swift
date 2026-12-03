@@ -70,7 +70,15 @@ public enum PostExporter {
         _ photo: Photo, to targets: [URL], frame: FrameSettings, settings: ExportSettings, cameraNames: [String: String]
     ) throws {
         let sources = try photo.images.map { try ImageSource(url: $0.url) }
-        let caption = frame.caption(exifLine: photo.cameraSettings(exif: sources[0].cameraSettings, cameraNames: cameraNames).line)
+        let shot = photo.cameraSettings(exif: sources[0].cameraSettings, cameraNames: cameraNames)
+        // The info slide prints the settings as a table, so it takes no caption.
+        let caption = photo.isInfoSlide ? nil : frame.caption(exifLine: shot.line)
+        let infoCard = photo.isInfoSlide
+            ? InfoCard.make(
+                settings: shot, info: PhotoInfo(properties: sources[0].properties, pixelSize: sources[0].pixelSize, fileSize: nil),
+                hidden: photo.infoHidden, style: photo.infoStyle
+            )
+            : nil
         let croppedSizes = zip(photo.images, sources).map { image, source in image.crop.size(of: source.pixelSize) }
         let width = canvasWidth(for: photo, croppedSizes: croppedSizes, frame: frame, size: settings.size, hasCaption: caption != nil)
 
@@ -89,7 +97,8 @@ public enum PostExporter {
         let decodedSizes = images.map { CGSize(width: $0.width, height: $0.height) }
         let layout = FrameLayout(photo: photo, imageSizes: decodedSizes, frame: frame, canvasWidth: width, hasCaption: caption != nil)
         guard let framed = FrameRenderer.render(
-            images: images, layout: layout, frame: frame, caption: caption, textBoxes: photo.textBoxes, isSharpening: settings.isSharpening
+            images: images, layout: layout, frame: frame, caption: caption, textBoxes: photo.textBoxes, isSharpening: settings.isSharpening,
+            infoCard: infoCard
         ) else { throw ExportError.renderFailed(photo.url) }
 
         let metadata = settings.keepsMetadata ? sources[0].exportMetadata(stripsLocation: settings.stripsLocation) : [:]
