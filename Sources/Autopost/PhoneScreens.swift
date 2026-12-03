@@ -89,7 +89,7 @@ private struct FeedPost: View {
             LazyHStack(spacing: 0) {
                 // Identified by position, because the scroll position and the dots count slides.
                 ForEach(slides.indices, id: \.self) { index in
-                    FilledFramedPhoto(photo: slides[index].photo, slide: slides[index].index, frame: post.frame, width: width, ratio: ratio)
+                    FilledFramedPhoto(photo: slides[index].photo, slide: slides[index].index, frame: post.frame, width: width, ratio: ratio, post: post, slideNumber: index)
                 }
             }
             .scrollTargetLayout()
@@ -223,7 +223,7 @@ struct ProfileScreen: View {
         let tileWidth = (PhonePreviewView.screenSize.width - 2 * spacing) / 3
         return LazyVGrid(columns: Array(repeating: GridItem(.fixed(tileWidth), spacing: spacing), count: 3), spacing: spacing) {
             ForEach(posts) { post in
-                FilledFramedPhoto(photo: post.photos[0], frame: post.frame, width: tileWidth, ratio: gridTileRatio)
+                FilledFramedPhoto(photo: post.photos[0], frame: post.frame, width: tileWidth, ratio: gridTileRatio, post: post, slideNumber: 0, isGridTile: true)
                     .overlay(alignment: .topTrailing) {
                         if post.slides.count > 1 {
                             TileBadge(symbol: carouselSymbol)
@@ -264,9 +264,14 @@ struct FilledFramedPhoto: View {
     let frame: FrameSettings
     let width: Double
     let ratio: Double
+    // The post and which of its slides this is, so the compressed version of the exported slide can be shown instead.
+    var post: Post?
+    var slideNumber = 0
+    var isGridTile = false
 
     @Environment(LibraryStore.self) private var store
     @Environment(ThumbnailStore.self) private var thumbnails
+    @AppStorage(PhonePreviewView.compressionKey) private var compression = CompressionLevel.off.rawValue
 
     var body: some View {
         let slideRatio = FramedPhotoView.canvasRatio(
@@ -283,6 +288,57 @@ struct FilledFramedPhoto: View {
             .offset(x: (width - size.width) / 2 - size.width * Double(slide))
             .frame(width: width, height: height, alignment: .leading)
             .clipped()
+            .overlay {
+                if let post, let level = CompressionLevel(rawValue: compression), level != .off {
+                    CompressedSlide(post: post, slideNumber: slideNumber, level: level, isGridTile: isGridTile)
+                }
+            }
+    }
+}
+
+/// The slide as exported, scaled to 1080 px and compressed again, drawn over the live preview once it is ready.
+/// Rendering the slides takes a moment, and again after every edit, so it waits for the edits to stop first.
+private struct CompressedSlide: View {
+    let post: Post
+    let slideNumber: Int
+    let level: CompressionLevel
+    let isGridTile: Bool
+
+    @Environment(LibraryStore.self) private var store
+    @Environment(SlidePreviewCache.self) private var cache
+    @State private var image: CGImage?
+
+    private struct Key: Equatable {
+        var post: Post
+        var slideNumber: Int
+        var level: CompressionLevel
+        var export: ExportSettings
+        var cameraNames: [String: String]
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let image {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: Key(post: post, slideNumber: slideNumber, level: level, export: store.library.export, cameraNames: store.library.cameraNames)) {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            guard let urls = try? await cache.slideURLs(
+                for: post, settings: store.library.export, cameraNames: store.library.cameraNames, firstPhotoOnly: isGridTile
+            ), urls.indices.contains(slideNumber) else { return }
+            let url = urls[slideNumber]
+            let level = level
+            let data = await Task.detached { InstagramCompression.data(forFileAt: url, level: level) }.value
+            guard !Task.isCancelled, let data, let decoded = InstagramCompression.decode(data) else { return }
+            image = decoded
+        }
     }
 }
 

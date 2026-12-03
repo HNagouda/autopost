@@ -9,6 +9,8 @@ struct AutopostApp: App {
     @State private var exporter = ExportController()
     @State private var editor = EditorSession()
     @State private var instagram = InstagramAccount()
+    @State private var previews = SlidePreviewCache()
+    @State private var phoneShare = PhoneShareController()
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system
 
     var body: some Scene {
@@ -19,6 +21,8 @@ struct AutopostApp: App {
                 .environment(exporter)
                 .environment(editor)
                 .environment(instagram)
+                .environment(previews)
+                .environment(phoneShare)
                 .onAppear { theme.apply() }
                 .onChange(of: theme) { theme.apply() }
         }

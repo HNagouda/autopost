@@ -25,6 +25,7 @@ struct PhonePreviewView: View {
     static let panelWidth = 320.0
     // Used by ⇧P and the menu command alike, so the panel slides the same way from both.
     static let panelAnimation = Animation.easeOut(duration: 0.25)
+    static let compressionKey = "phoneCompression"
 
     // iPhone 15 screen in points; the phone is drawn at this size and scaled to the window.
     static let screenSize = CGSize(width: 393, height: 852)
@@ -40,6 +41,9 @@ struct PhonePreviewView: View {
     @AppStorage("phoneScreen") private var screen = PhoneScreen.feed
     @AppStorage("phoneScheme") private var scheme = PhoneScheme.light
     @AppStorage("phoneHandle") private var handle = "your.handle"
+    @AppStorage(PhonePreviewView.compressionKey) private var compression = CompressionLevel.off.rawValue
+    @Environment(PhoneShareController.self) private var share
+    @State private var isShowingShare = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -54,6 +58,7 @@ struct PhonePreviewView: View {
         }
         .padding(16)
         .background(theme.canvasBackground)
+        .sheet(isPresented: $isShowingShare) { PhoneShareSheet() }
     }
 
     private var controls: some View {
@@ -74,6 +79,29 @@ struct PhonePreviewView: View {
             .labelsHidden()
             .fixedSize()
             .help("What followers in light or dark mode will see")
+
+            Menu {
+                Picker("Compression", selection: $compression) {
+                    ForEach(CompressionLevel.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                Image(systemName: compression == CompressionLevel.off.rawValue ? "photo" : "photo.badge.arrow.down.fill")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Simulate Instagram's compression: the slides are scaled to 1080 px and saved as JPEG again. Instagram does not publish its quality, so Light and Heavy are approximations.")
+
+            Button {
+                isShowingShare = true
+            } label: {
+                Image(systemName: share.isSharing ? "qrcode.viewfinder" : "qrcode")
+                    .foregroundStyle(share.isSharing ? Color.accentColor : .primary)
+            }
+            .buttonStyle(.borderless)
+            .help(share.isSharing ? "Sharing on your network. Click to see the QR code or stop." : "Show this preview on your phone with a QR code")
 
             // A connected account shows its real username, so there is nothing to type.
             if !instagram.isConnected {

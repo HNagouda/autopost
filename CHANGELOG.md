@@ -2,6 +2,11 @@
 
 What changed in each version of Autopost, newest first. Every release is on the [releases page](https://github.com/HNagouda/autopost/releases) with the app to download.
 
+## Unreleased
+
+- A menu in the phone preview simulates Instagram's second compression: the slides are scaled to 1080 px and saved as JPEG again, lightly or heavily. Instagram does not publish its quality, so this shows how a photo can degrade rather than what it will look like exactly.
+- The QR button shows the preview on a real phone on the same Wi-Fi, with the feed, the profile, the carousel, dark mode and the compression menu. The page is served only to home or office network addresses, only with a random code in its address, and only while sharing is on. The connection is not encrypted, so use it on your own network.
+
 ## 1.3.1
 
 - The Blur label in a canvas photo's settings stays on one line, instead of wrapping in the middle of the word.
