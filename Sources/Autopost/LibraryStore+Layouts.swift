@@ -3,23 +3,22 @@ import Foundation
 
 /// Stacking photos onto one slide, and spreading one photo across several slides.
 extension LibraryStore {
-    /// True when these entries can become one stack: at least two of them, holding two or three photos in all, none
-    /// a canvas. A stack counts, so photos can be added to it, and so does a photo split across slides.
+    /// True when these entries can become one stack: at least two entries, none of them a canvas.
+    /// A stack counts, so photos can be added to it, and so does a photo split across slides.
     func canStack(_ ids: Set<Photo.ID>, in postID: Post.ID) -> Bool {
         let photos = post(postID)?.photos.filter { ids.contains($0.id) } ?? []
-        let imageCount = photos.reduce(0) { $0 + $1.images.count }
-        return photos.count >= 2 && imageCount <= Photo.maxStackSize && photos.allSatisfy { !$0.isCanvas }
+        return photos.count >= 2 && photos.allSatisfy { !$0.isCanvas }
     }
 
     /// Stacks the selection when it can be stacked, or else lets the user click the photos to stack, keeping a
-    /// selected photo or stack with room left as the first pick.
+    /// selected photo or stack as the first pick.
     func startStacking(in postID: Post.ID) {
         if canStack(selectedPhotoIDs, in: postID) {
             stackPhotos(selectedPhotoIDs, in: postID)
             return
         }
         let photos = post(postID)?.photos.filter { selectedPhotoIDs.contains($0.id) } ?? []
-        let isStackable = photos.count == 1 && !photos[0].isCanvas && photos[0].images.count < Photo.maxStackSize
+        let isStackable = photos.count == 1 && !photos[0].isCanvas
         selectedPhotoIDs = isStackable ? selectedPhotoIDs : []
         pickingLayout = .stack
     }

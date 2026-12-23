@@ -2,6 +2,13 @@
 
 What changed in each version of Autopost, newest first. Every release is on the [releases page](https://github.com/HNagouda/autopost/releases) with the app to download.
 
+## 1.4.0
+
+- Stack any number of photos on one slide.
+- Start with a blank canvas, add photos from Finder or the project filmstrip, and freely position, crop, rotate and flip layers.
+- Lock a layer's aspect ratio when resizing, and use the measured grid to align photos. Hold Control to bypass snapping.
+- Duplicate project items with Command-D. Copy and paste selected photos, stacks and entire canvases between posts.
+
 ## 1.3.1
 
 - The Blur label in a canvas photo's settings stays on one line, instead of wrapping in the middle of the word.

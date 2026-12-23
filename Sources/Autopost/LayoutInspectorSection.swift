@@ -15,8 +15,8 @@ struct LayoutInspectorSection: View {
             if selected.count == 1, let photo = selected.first, photo.isStack {
                 LabeledContent("Stack of \(photo.images.count)") {
                     Button("Add Photos…") { store.startStacking(in: postID) }
-                        .disabled(photo.images.count >= Photo.maxStackSize || store.pickingLayout != nil)
-                        .help("Click another photo in the grid to put it on this slide too. A stack holds up to \(Photo.maxStackSize) photos.")
+                        .disabled(store.pickingLayout != nil)
+                        .help("Click more photos in the grid to put them on this slide too.")
                     Button("Unstack") { store.unstackPhoto(photo.id, in: postID) }
                         .help("Give each photo its own slide again (⇧⌘G)")
                 }
@@ -40,6 +40,7 @@ struct LayoutInspectorSection: View {
             }
             if !(selected.count == 1 && (selected[0].isStack || selected[0].isCanvas)) {
                 LabeledContent("Canvas") {
+                    Button("New Blank Canvas") { editor.open(store.makeBlankCanvas(in: postID)) }
                     Button(selected.isEmpty || store.pickingLayout == .stack ? "Choose Photos…" : "Make Canvas") {
                         if let id = store.startCanvas(in: postID) { editor.open(id) }
                     }
@@ -51,7 +52,7 @@ struct LayoutInspectorSection: View {
                         store.startStacking(in: postID)
                     }
                     .disabled((store.post(postID)?.photos.count ?? 0) < 2 || store.pickingLayout != nil)
-                    .help("Put two or three photos on one slide, above each other (⌘G)")
+                    .help("Put two or more photos on one slide, above each other (⌘G)")
                 }
             }
         } header: {
@@ -66,17 +67,17 @@ struct LayoutInspectorSection: View {
     private func hint(for selected: [Photo]) -> String {
         if let pick = store.pickingLayout {
             return pick == .stack
-                ? "Click the photos in the grid, three at most on one slide, then Stack in the bar below it. Esc cancels."
+                ? "Click the photos in the grid, then Stack in the bar below it. Esc cancels."
                 : "Click the photos in the grid, then Make Canvas in the bar below it. Esc cancels."
         } else if selected.isEmpty {
-            return "Split a wide photo across slides, stack two or three photos on one slide, or place any number freely on a canvas."
+            return "Split a wide photo across slides, stack two or more photos on one slide, or place any number freely on a canvas."
         } else if selected.count == 1, selected[0].isStack {
             return "Open the stack to swap its photos, crop them, or take one out with Delete."
         } else if selected.count == 1 {
-            return "A split photo scrolls past as one picture. A stack puts two or three photos on one slide."
+            return "A split photo scrolls past as one picture. A stack puts two or more photos on one slide."
         } else if store.canStack(store.selectedPhotoIDs, in: postID) {
             return "Each photo is cropped to fill its place. Open the stack to swap its photos by dragging, and press C to choose the crop."
         }
-        return "A stack holds two or three photos, and none of them can be a canvas."
+        return "Select two or more photos or stacks to stack them on one slide."
     }
 }

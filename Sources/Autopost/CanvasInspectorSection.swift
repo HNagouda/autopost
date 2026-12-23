@@ -13,6 +13,8 @@ struct CanvasInspectorSection: View {
 
     var body: some View {
         Section {
+            Toggle("Rulers and grid", isOn: Binding(get: { editor.isShowingGrid }, set: { editor.isShowingGrid = $0 }))
+                .help("Hold Control while moving or resizing to ignore snapping.")
             LabeledContent("Slides") {
                 Stepper(
                     "\(photo.slideCount)",
@@ -22,8 +24,16 @@ struct CanvasInspectorSection: View {
                 .monospacedDigit()
                 .help("How many slides the canvas runs over. Instagram allows 20 in one post.")
             }
+            if let post = store.post(postID) {
+                LabeledContent("Background") {
+                    ColorPicker("Background", selection: Binding(get: { Color(rgb: photo.canvasBackgroundColor ?? post.frame.color) }, set: { color in
+                        store.updatePhoto(photo.id, in: postID) { $0.canvasBackgroundColor = FrameColor(color) }
+                    }), supportsOpacity: false)
+                    .labelsHidden()
+                }
+            }
             LabeledContent("Arrange") {
-                Menu(photo.gridSpacing == nil ? lastTemplate.label : CanvasTemplate.grid.label) {
+                Menu(photo.gridSpacing == nil ? "Choose Template…" : CanvasTemplate.grid.label) {
                     ForEach(CanvasTemplate.allCases) { template in
                         Button("\(template.label): \(template.summary)") {
                             lastTemplate = template
@@ -32,11 +42,12 @@ struct CanvasInspectorSection: View {
                     }
                 }
                 .fixedSize()
+                .disabled(photo.images.isEmpty)
                 .help("Place every photo anew in a ready-made arrangement. Each can still be moved afterwards.")
                 Button("Shuffle", systemImage: "shuffle") { store.arrangeCanvas(photo.id, in: postID, as: lastTemplate) }
                     .labelStyle(.iconOnly)
                     // A grid has one layout for its photos and slides, so there is nothing to shuffle.
-                    .disabled(photo.gridSpacing != nil)
+                    .disabled(photo.gridSpacing != nil || photo.images.isEmpty)
                     .help("Try another variation of this arrangement (⌘Z brings the last one back)")
             }
             if let spacing = photo.gridSpacing {
@@ -58,13 +69,24 @@ struct CanvasInspectorSection: View {
                 Button { store.breakCanvasApart(photo.id, in: postID) } label: {
                     Text("Break Apart").frame(maxWidth: .infinity)
                 }
+                .disabled(photo.images.isEmpty)
                 .help("Give each photo of the canvas its own slide again")
+            }
+            if !photo.images.isEmpty {
+                Picker("Layer", selection: Binding(get: { editor.selectedImageIndex }, set: { index in
+                    if let index { editor.selectImage(index) } else { editor.select(nil) }
+                })) {
+                    Text("None").tag(nil as Int?)
+                    ForEach(Array(photo.images.enumerated().reversed()), id: \.offset) { index, image in
+                        Text("\(index + 1) · \(image.url.lastPathComponent)").tag(index as Int?)
+                    }
+                }
             }
         } header: {
             Text("This canvas · \(LibraryStore.photoCount(photo.images.count))")
         } footer: {
-            Text(photo.gridSpacing == nil
-                ? "Drag a photo to move it and its handles to resize it. It snaps to slide edges, the border and other photos; hold Shift to place it freely. A photo that fills its slides makes a background for the ones on top."
+            Text(photo.isBlankCanvas ? "Add photos or drag them from the filmstrip or Finder. Choose the number of slides above." : photo.gridSpacing == nil
+                ? "Drag a photo to move it, its square handles to resize it, and its round handle to rotate it. It snaps to slide edges, the border and other photos; hold Shift to place it freely. A photo that fills its slides makes a background for the ones on top."
                 : "Drag a photo onto another to swap them. Changing the slides or the spacing lays the grid out again.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -100,6 +122,19 @@ struct CanvasInspectorSection: View {
         )
     }
 
+    private func boxValue<Value>(_ index: Int, _ keyPath: WritableKeyPath<CanvasBox, Value>) -> Binding<Value> {
+        Binding(get: { photo.boxes[index][keyPath: keyPath] }, set: { value in
+            var box = photo.boxes[index]
+            box[keyPath: keyPath] = value
+            store.setCanvasBox(box, at: index, of: photo.id, in: postID)
+        })
+    }
+
+    private func rotate(_ index: Int, by degrees: Double) {
+        let rotation = boxValue(index, \.rotation)
+        rotation.wrappedValue = (rotation.wrappedValue + degrees).remainder(dividingBy: 360)
+    }
+
     private func selectedPhoto(_ index: Int) -> some View {
         Section("Selected photo") {
             LabeledContent("File") {
@@ -129,6 +164,22 @@ struct CanvasInspectorSection: View {
                     .help("A border in the post's background colour around this photo, like the white edge of a print")
                 SliderValueField(value: border(index), range: 0...CanvasBox.maxBorder, scale: 100, fractionDigits: 1, unit: "%", width: 52)
             }
+            if photo.gridSpacing == nil {
+                Toggle("Lock aspect ratio", isOn: boxValue(index, \.locksAspectRatio))
+                LabeledContent("Rotation") {
+                    Slider(value: boxValue(index, \.rotation), in: -180...180)
+                    SliderValueField(value: boxValue(index, \.rotation), range: -180...180, unit: "°", width: 52)
+                }
+                HStack {
+                    Button("Rotate Left", systemImage: "rotate.left") { rotate(index, by: -90) }
+                    Button("Rotate Right", systemImage: "rotate.right") { rotate(index, by: 90) }
+                }
+                HStack {
+                    Toggle("Flip H", isOn: boxValue(index, \.flipHorizontal))
+                    Toggle("Flip V", isOn: boxValue(index, \.flipVertical))
+                }
+                .toggleStyle(.button)
+            }
             // A grid has no backgrounds and no photo over another.
             if photo.gridSpacing == nil {
                 LabeledContent("Background") {
@@ -156,7 +207,6 @@ struct CanvasInspectorSection: View {
                 }
             }
             Button("Take Off the Canvas", role: .destructive) { editor.deleteSelection(in: store, postID: postID) }
-                .disabled(photo.images.count < 2)
                 .help("Put this photo back in the post as a slide of its own (Delete)")
         }
     }

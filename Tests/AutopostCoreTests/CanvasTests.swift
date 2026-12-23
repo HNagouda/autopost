@@ -162,11 +162,13 @@ func templatePlacesEveryPhotoInsideItsSlides(template: CanvasTemplate, count: In
     #expect(canvas.boxes.count == 3)
 }
 
-@Test func lastPhotoOfACanvasCannotBeRemoved() {
+@Test func removingLastPhotoLeavesBlankCanvas() {
     var canvas = Photo.canvas(of: [photo("a")], template: .grid, slideRatio: 0.8, seed: 7)!
 
-    #expect(canvas.removeImage(at: 0) == nil)
-    #expect(canvas.images.count == 1)
+    let removed = canvas.removeImage(at: 0)
+    #expect(removed?.url.lastPathComponent == "a.jpg")
+    #expect(removed?.id != canvas.id)
+    #expect(canvas.isCanvas && canvas.isBlankCanvas && canvas.images.isEmpty)
 }
 
 @Test func breakingACanvasApartGivesPlainPhotos() {
@@ -276,7 +278,7 @@ func templatePlacesEveryPhotoInsideItsSlides(template: CanvasTemplate, count: In
     let loaded = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(canvas))
 
     #expect(!loaded.isCanvas)
-    #expect(loaded.images.count == Photo.maxStackSize)
+    #expect(loaded.images.count == canvas.images.count)
 }
 
 @Test func movedBoxSnapsItsEdgeToASeam() {
@@ -364,4 +366,66 @@ private func stackWithKeptText() -> Photo {
         #expect(box.width >= CanvasBox.minimumSide - 0.000_001 && box.height >= CanvasBox.minimumSide - 0.000_001)
         #expect(box.x >= 0 && box.maxX <= 1.000_001 && box.y >= 0 && box.maxY <= 1.000_001)
     }
+}
+
+@Test func largeStackSurvivesSavingAndLoading() throws {
+    var stack = photo("top")
+    stack.stacked = (1...19).map { photo("\($0)") }
+    let loaded = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(stack))
+
+    #expect(loaded == stack)
+    #expect(loaded.images.count == 20)
+    #expect(loaded.slideCount == 1)
+}
+
+
+@Test func blankCanvasSurvivesSavingAndAddingPhotos() throws {
+    var canvas = Photo.blankCanvas()
+    canvas.setCanvasSlideCount(3)
+    let id = canvas.id
+    let loaded = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(canvas))
+    #expect(loaded == canvas)
+    #expect(loaded.images.isEmpty && loaded.isCanvas)
+    canvas.addImages([photo("a").url, photo("b").url], at: CGPoint(x: 1.5, y: 0.5), imageSizes: [CGSize(width: 300, height: 200), CGSize(width: 200, height: 300)])
+    #expect(canvas.id == id && canvas.slideCount == 3 && !canvas.isBlankCanvas)
+    #expect(canvas.images.count == 2 && canvas.boxes.count == 2)
+    #expect(abs(canvas.boxes[0].midX - 1.5) < 0.001)
+    #expect(abs(canvas.boxes[0].width * 0.8 / canvas.boxes[0].height - 1.5) < 0.001)
+    canvas.boxes[0].rotation = 37
+    canvas.boxes[0].flipHorizontal = true
+    let reopened = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(canvas))
+    #expect(reopened == canvas)
+}
+
+@Test func duplicatedPhotosHaveIndependentDragIdentitiesAndEdits() {
+    var original = photo("a")
+    original.crop = CropRect(x: 0.1, y: 0.2, width: 0.6, height: 0.7)
+    original.textBoxes = [TextBox()]
+    var copy = original.duplicated()
+    #expect(copy.url == original.url)
+    #expect(copy.crop == original.crop)
+    #expect(copy.id != original.id)
+    #expect(copy.textBoxes[0].id != original.textBoxes[0].id)
+    #expect(Photo.projectPhotoID(from: original.projectDragURL) == original.id)
+    #expect(Photo.projectPhotoID(from: copy.projectDragURL) == copy.id)
+    #expect(Photo.projectPhotoID(from: original.url) == nil)
+    copy.crop = .full
+    #expect(!original.crop.isFull)
+}
+
+@Test func addingProjectPhotosAsLayersKeepsTheirCropsAndCreatesIndependentIDs() {
+    var original = photo("a")
+    original.crop = CropRect(x: 0.1, y: 0.2, width: 0.6, height: 0.7)
+    original.cameraOverrides.camera = "Film camera"
+    var copy = original.duplicated()
+    copy.crop = .full
+    var canvas = Photo.blankCanvas()
+    canvas.addImageLayers([original, copy], at: CGPoint(x: 0.5, y: 0.5))
+
+    #expect(canvas.images.map(\.url) == [original.url, copy.url])
+    #expect(canvas.images.map(\.crop) == [original.crop, copy.crop])
+    #expect(canvas.images[0].cameraOverrides == original.cameraOverrides)
+    #expect(Set(canvas.images.map(\.id)).count == 2)
+    #expect(!canvas.images.map(\.id).contains(original.id))
+    #expect(!canvas.images.map(\.id).contains(copy.id))
 }

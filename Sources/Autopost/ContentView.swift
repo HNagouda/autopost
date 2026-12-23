@@ -187,18 +187,26 @@ struct ContentView: View {
                     if let id = store.selectedPostID { store.startStacking(in: id) }
                 }
                 .disabled((store.selectedPost?.photos.count ?? 0) < 2)
-                .help("Put two or three photos on one slide, above each other (⌘G)")
+                .help("Put two or more photos on one slide, above each other (⌘G)")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Canvas", systemImage: "rectangle.3.group") {
-                    if let postID = store.selectedPostID, let id = store.startCanvas(in: postID) { editor.open(id) }
+                Menu {
+                    Button("New Blank Canvas") {
+                        if let postID = store.selectedPostID { editor.open(store.makeBlankCanvas(in: postID)) }
+                    }
+                    Button(store.selectedPhotoIDs.isEmpty ? "Choose Photos…" : "Make Canvas from Selection") {
+                        if let postID = store.selectedPostID, let id = store.startCanvas(in: postID) { editor.open(id) }
+                    }
+                    .disabled(store.selectedPost?.photos.isEmpty ?? true)
+                } label: {
+                    Label("Canvas", systemImage: "rectangle.3.group")
                 }
-                .disabled(store.selectedPost?.photos.isEmpty ?? true)
+                .disabled(store.selectedPostID == nil)
                 .help("Place photos freely across slides, so they can cross from one slide into the next")
             }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Add Photos", systemImage: "photo.badge.plus") { store.addPhotosToSelectedPost(FileImport.choosePhotos(allowsFolders: false)) }
+            Button("Add Photos", systemImage: "photo.badge.plus") { editor.importPhotos(in: store) }
                 .help("Add photos to this post (⌘O)")
         }
         ToolbarItem(placement: .primaryAction) {

@@ -27,7 +27,7 @@ struct FramedPhotoView: View, Equatable {
     }
 
     private var frame: FrameSettings {
-        postFrame.applying(photo.adjustments)
+        photo.frame(in: postFrame)
     }
 
     var body: some View {
@@ -44,22 +44,29 @@ struct FramedPhotoView: View, Equatable {
             ZStack(alignment: .topLeading) {
                 background(images.first ?? nil, layout: layout)
                 ForEach(Array(photo.images.enumerated()), id: \.element.id) { index, image in
-                    // A photo of a canvas with a border sits on a mat in the frame colour, which carries the shadow.
-                    let mat = layout.matRects.indices.contains(index) && layout.matRects[index] != layout.imageRects[index] ? layout.matRects[index] : nil
-                    if let mat {
-                        frameColor
-                            .frame(width: mat.width, height: mat.height)
-                            .shadow(
-                                color: .black.opacity(frame.hasShadow ? FrameRenderer.shadowOpacity : 0),
-                                radius: FrameRenderer.shadowBlurFraction * slideWidth / 2,
-                                y: FrameRenderer.shadowOffsetFraction * slideWidth
-                            )
-                            .offset(x: mat.minX, y: mat.minY)
+                    let rect = layout.imageRects[index]
+                    let outer = layout.matRects.indices.contains(index) ? layout.matRects[index] : rect
+                    let box = layout.canvasBoxes.indices.contains(index) ? layout.canvasBoxes[index] : nil
+                    ZStack(alignment: .topLeading) {
+                        if outer != rect {
+                            frameColor
+                                .frame(width: outer.width, height: outer.height)
+                                .shadow(
+                                    color: .black.opacity(frame.hasShadow ? FrameRenderer.shadowOpacity : 0),
+                                    radius: FrameRenderer.shadowBlurFraction * slideWidth / 2,
+                                    y: FrameRenderer.shadowOffsetFraction * slideWidth
+                                )
+                        }
+                        photoLayer(
+                            images[index], url: image.url, rect: rect.offsetBy(dx: -outer.minX, dy: -outer.minY),
+                            slideWidth: slideWidth, hasShadow: outer == rect,
+                            blurRadius: layout.blurRadii.indices.contains(index) ? layout.blurRadii[index] : 0
+                        )
                     }
-                    photoLayer(
-                        images[index], url: image.url, rect: layout.imageRects[index], slideWidth: slideWidth, hasShadow: mat == nil,
-                        blurRadius: layout.blurRadii.indices.contains(index) ? layout.blurRadii[index] : 0
-                    )
+                    .frame(width: outer.width, height: outer.height, alignment: .topLeading)
+                    .scaleEffect(x: box?.flipHorizontal == true ? -1 : 1, y: box?.flipVertical == true ? -1 : 1)
+                    .rotationEffect(.degrees(box?.rotation ?? 0))
+                    .offset(x: outer.minX, y: outer.minY)
                 }
                 let boxes = textBoxes(loaded.first ?? nil, cameraNames: cameraNames, layout: layout)
                 if !boxes.isEmpty {
@@ -106,6 +113,7 @@ struct FramedPhotoView: View, Equatable {
 
     /// The caption text, from the EXIF and what the user typed over it, as the exporter prints it.
     static func caption(photo: Photo, frame: FrameSettings, thumbnail: ThumbnailStore.Thumbnail?, cameraNames: [String: String]) -> String? {
+        guard !photo.isCanvas else { return nil }
         let settings = photo.cameraSettings(exif: thumbnail?.exif ?? CameraSettings(), cameraNames: cameraNames)
         return frame.caption(exifLine: settings.line)
     }

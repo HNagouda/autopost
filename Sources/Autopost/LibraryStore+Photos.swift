@@ -1,3 +1,4 @@
+import AppKit
 import AutopostCore
 import Foundation
 
@@ -29,14 +30,64 @@ extension LibraryStore {
         }
     }
 
-    /// Splits a drop on `post` into its own photos to move and new files to add. Dragging one selected photo
-    /// carries the whole selection.
+    static let projectPasteboardType = NSPasteboard.PasteboardType("\(AppIdentity.bundleID).projectPhotos")
+
+    @discardableResult
+    func copyProjectPhotos(_ ids: Set<Photo.ID>, in postID: Post.ID) -> Bool {
+        guard let post = post(postID) else { return false }
+        let photos = post.photos.filter { ids.contains($0.id) }
+        guard !photos.isEmpty, let data = try? JSONEncoder().encode(photos) else { return false }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(data, forType: Self.projectPasteboardType)
+        return true
+    }
+
+    var hasCopiedProjectPhotos: Bool {
+        NSPasteboard.general.data(forType: Self.projectPasteboardType) != nil
+    }
+
+    @discardableResult
+    func pasteProjectPhotos(in postID: Post.ID, after target: Photo.ID? = nil) -> Bool {
+        guard post(postID) != nil,
+              let data = NSPasteboard.general.data(forType: Self.projectPasteboardType),
+              let photos = try? JSONDecoder().decode([Photo].self, from: data), !photos.isEmpty else { return false }
+        let copies = photos.map { $0.duplicated() }
+        asOneUndoStep {
+            update(postID) { post in
+                let index = target.flatMap { id in post.photos.firstIndex { $0.id == id } }.map { $0 + 1 } ?? post.photos.endIndex
+                post.photos.insert(contentsOf: copies, at: index)
+            }
+        }
+        selectedPhotoIDs = Set(copies.map(\.id))
+        toast = Toast(message: "Pasted \(Self.photoCount(copies.count))", systemImage: "doc.on.clipboard", undoDepth: undoDepth)
+        return true
+    }
+
+    /// Makes independent project entries using the same source files, in carousel order beside their originals.
+    @discardableResult
+    func duplicatePhotos(_ ids: Set<Photo.ID>, in postID: Post.ID) -> [Photo.ID] {
+        guard let post = post(postID) else { return [] }
+        let originals = post.photos.filter { ids.contains($0.id) }
+        guard !originals.isEmpty else { return [] }
+        let copies = originals.map { $0.duplicated() }
+        let byOriginal = Dictionary(uniqueKeysWithValues: zip(originals.map(\.id), copies))
+        asOneUndoStep {
+            update(postID) { post in
+                post.photos = post.photos.flatMap { photo in
+                    byOriginal[photo.id].map { [photo, $0] } ?? [photo]
+                }
+            }
+        }
+        selectedPhotoIDs = Set(copies.map(\.id))
+        toast = Toast(message: "Duplicated \(Self.photoCount(copies.count))", systemImage: "plus.square.on.square", undoDepth: undoDepth)
+        return copies.map(\.id)
+    }
+
+    /// Splits a drop into project entries to move and files from Finder to import.
     func splitDrop(_ urls: [URL], on post: Post) -> (moving: Set<Photo.ID>, newFiles: [URL]) {
-        let dragged = Set(post.photos.filter { urls.contains($0.url) }.map(\.id))
-        // An empty drag is a subset of any selection, so files from Finder must not pick up the selected photos.
+        let dragged = Set(urls.compactMap(Photo.projectPhotoID(from:))).intersection(post.photos.map(\.id))
         let carriesSelection = !dragged.isEmpty && dragged.isSubset(of: selectedPhotoIDs)
-        let newFiles = urls.filter { url in !post.photos.contains { $0.url == url } }
-        return (carriesSelection ? selectedPhotoIDs : dragged, newFiles)
+        return (carriesSelection ? selectedPhotoIDs : dragged, urls.filter(\.isFileURL))
     }
 
     /// Moves photos to another place in the same post, keeping their order, in front of `target` or to the end.

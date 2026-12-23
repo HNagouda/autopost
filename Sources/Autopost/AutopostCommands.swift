@@ -15,7 +15,7 @@ struct AutopostCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Post") { store.createPost(startsRenaming: true) }
                 .keyboardShortcut("n")
-            Button("Add Photos…") { store.addPhotosToSelectedPost(FileImport.choosePhotos(allowsFolders: false)) }
+            Button("Add Photos…") { editor.importPhotos(in: store) }
                 .keyboardShortcut("o")
             Button("Create Posts from Folders…") { store.createPosts(from: FileImport.choosePhotos(allowsFolders: true)) }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
@@ -46,16 +46,23 @@ struct AutopostCommands: Commands {
             }
             .keyboardShortcut("x")
             Button("Copy") {
-                if isEditingText || !editor.copySelectedBox(in: store, postID: selectedPostID) {
+                if isEditingText {
                     forward(#selector(NSText.copy(_:)))
+                } else if !editor.copySelectedBox(in: store, postID: selectedPostID) {
+                    let ids = editor.photoID.map { Set([$0]) } ?? store.selectedPhotoIDs
+                    if !store.copyProjectPhotos(ids, in: selectedPostID) { forward(#selector(NSText.copy(_:))) }
                 }
             }
             .keyboardShortcut("c")
             Button("Paste") {
-                if isEditingText || !editor.isOpen {
+                if isEditingText {
                     forward(#selector(NSText.paste(_:)))
-                } else {
+                } else if store.pasteProjectPhotos(in: selectedPostID, after: editor.photoID) {
+                    editor.close()
+                } else if editor.isOpen {
                     editor.paste(in: store, postID: selectedPostID)
+                } else {
+                    forward(#selector(NSText.paste(_:)))
                 }
             }
             .keyboardShortcut("v")
@@ -74,6 +81,14 @@ struct AutopostCommands: Commands {
                 if let post = store.selectedPost { exporter.revealExports(of: post, settings: store.library.export) }
             }
             Divider()
+            Button("Duplicate Photos") {
+                guard let postID = store.selectedPostID else { return }
+                let ids = editor.photoID.map { Set([$0]) } ?? store.selectedPhotoIDs
+                let copies = store.duplicatePhotos(ids, in: postID)
+                if editor.isOpen, let first = copies.first { editor.open(first) }
+            }
+            .keyboardShortcut("d")
+            .disabled(store.selectedPostID == nil || (editor.photoID == nil && store.selectedPhotoIDs.isEmpty) || editor.isCropping)
             // ⌘G and ⇧⌘G, as Lightroom's Group into Stack and Unstack.
             Button("Stack Photos") {
                 if let id = store.selectedPostID { store.startStacking(in: id) }

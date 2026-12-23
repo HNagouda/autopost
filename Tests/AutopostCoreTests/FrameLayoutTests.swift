@@ -199,3 +199,22 @@ func shutterSpeedReadsLikeACamera(seconds: Double, label: String) {
     #expect(abs(layout.captionRect!.maxY - (1250 - 20)) < 0.001)
     #expect(abs(layout.captionRect!.height - band) < 0.001)
 }
+
+@Test(arguments: [4, 12, 50])
+func largeStackFitsEveryPhotoWithBorderAndCaption(count: Int) {
+    var frame = FrameSettings()
+    frame.borderPercent = 30
+    let sizes = Array(repeating: CGSize(width: 3000, height: 2000), count: count)
+    let layout = FrameLayout(stackedImageSizes: sizes, frame: frame, canvasWidth: 1000, hasCaption: true)
+    let unit = FrameLayout(stackedImageSizes: sizes, frame: frame, canvasWidth: 1, hasCaption: true)
+
+    #expect(layout.imageRects.count == count)
+    let border = layout.imageRects[0].minY
+    for (index, rect) in layout.imageRects.enumerated() {
+        #expect(rect.height > 0)
+        #expect(abs(rect.minY - (border + Double(index) * (rect.height + border))) < 0.001)
+        #expect(abs(rect.height - unit.imageRects[index].height * 1000) < 0.001)
+        #expect(rect.maxY <= layout.canvasSize.height)
+    }
+    #expect(abs(layout.captionRect!.maxY + border - layout.canvasSize.height) < 0.001)
+}

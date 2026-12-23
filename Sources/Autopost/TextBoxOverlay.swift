@@ -22,7 +22,7 @@ struct TextBoxOverlay: View {
 
         ZStack(alignment: .topLeading) {
             if editor.isShowingGrid || dragStart != nil {
-                GridLines(size: size, guides: guides)
+                GridLines(size: size, guides: guides, slides: photo.isCanvas && editor.isShowingGrid ? photo.slideCount : nil)
             }
             ForEach(photo.textBoxes) { box in
                 handle(for: box, canvasSize: size)
@@ -110,17 +110,30 @@ struct TextBoxOverlay: View {
 private struct GridLines: View {
     let size: CGSize
     let guides: TextSnapping.Result
+    let slides: Int?
 
     var body: some View {
         Canvas { context, _ in
-            let divisions = TextSnapping.gridDivisions
+            let divisions = slides == nil ? TextSnapping.gridDivisions : 10
+            let columns = divisions * (slides ?? 1)
             var grid = Path()
+            for step in 0..<columns {
+                let x = Double(step) * size.width / Double(columns)
+                grid.move(to: CGPoint(x: x, y: 0))
+                grid.addLine(to: CGPoint(x: x, y: size.height))
+                if slides != nil {
+                    context.draw(Text("\(step % divisions * 10)%").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: x + 2, y: 2), anchor: .topLeading)
+                }
+            }
             for step in 1..<divisions {
-                let fraction = Double(step) / Double(divisions)
-                grid.move(to: CGPoint(x: fraction * size.width, y: 0))
-                grid.addLine(to: CGPoint(x: fraction * size.width, y: size.height))
-                grid.move(to: CGPoint(x: 0, y: fraction * size.height))
-                grid.addLine(to: CGPoint(x: size.width, y: fraction * size.height))
+                let y = Double(step) * size.height / Double(divisions)
+                grid.move(to: CGPoint(x: 0, y: y))
+                grid.addLine(to: CGPoint(x: size.width, y: y))
+                if let slides {
+                    for slide in 0..<slides {
+                        context.draw(Text("\(step * 10)%").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: Double(slide) * size.width / Double(slides) + 2, y: y), anchor: .topLeading)
+                    }
+                }
             }
             // Grey with a little alpha reads on both white and black frames.
             context.stroke(grid, with: .color(.gray.opacity(0.35)), lineWidth: 0.5)

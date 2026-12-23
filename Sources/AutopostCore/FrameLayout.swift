@@ -4,7 +4,7 @@ import CoreGraphics
 ///
 /// The preview and the exporter both use this, so what the grid shows is exactly what gets written. A panorama is
 /// laid out as one canvas several slides wide and cut into slides afterwards, which is what makes the seam between
-/// two slides line up exactly. A stack puts two or three photos above each other on one slide.
+/// two slides line up exactly. A stack puts two or more photos above each other on one slide.
 public struct FrameLayout: Equatable, Sendable {
     // The band kept under the photo for the caption is this many times the caption's font size. The text is centred
     // in it, so this keeps the gap above the text small enough that the caption reads as part of the photo.
@@ -23,6 +23,7 @@ public struct FrameLayout: Equatable, Sendable {
     public var matRects: [CGRect] = []
     // On a canvas, how far each photo is blurred, in the canvas's own units; 0 is sharp. Empty for everything else.
     public var blurRadii: [Double] = []
+    public var canvasBoxes: [CanvasBox] = []
     // How many slides the canvas is cut into, side by side.
     public var slideCount = 1
 
@@ -69,18 +70,24 @@ public struct FrameLayout: Equatable, Sendable {
     /// With a fixed ratio every photo gets the same height and is cropped to fill it, the way a stack of landscape
     /// photos fills a portrait slide. With the original ratio each photo keeps its shape and the canvas grows to fit.
     public init(stackedImageSizes sizes: [CGSize], frame: FrameSettings, canvasWidth: Double, hasCaption: Bool = false) {
-        let border = Self.border(frame, slideWidth: canvasWidth)
-        let captionBand = hasCaption ? frame.captionSize * Self.captionBandPerFontSize * canvasWidth : 0
-        let innerWidth = canvasWidth - 2 * border
-        let gaps = border * Double(max(sizes.count - 1, 0))
+        var border = Self.border(frame, slideWidth: canvasWidth)
+        var captionBand = hasCaption ? frame.captionSize * Self.captionBandPerFontSize * canvasWidth : 0
 
         let heights: [Double]
         if let ratio = frame.ratioValue {
-            let free = canvasWidth / ratio - 2 * border - gaps - captionBand
-            heights = Array(repeating: max(free / Double(max(sizes.count, 1)), 1), count: sizes.count)
+            let canvasHeight = canvasWidth / ratio
+            captionBand = min(captionBand, canvasHeight / 2)
+            let available = canvasHeight - captionBand
+            let count = Double(max(sizes.count, 1))
+            // Reduce the border when necessary so every photo has at least as much height as a gap.
+            border = min(border, available / (2 * count + 1))
+            let free = available - border * (count + 1)
+            heights = Array(repeating: free / count, count: sizes.count)
         } else {
+            let innerWidth = canvasWidth - 2 * border
             heights = sizes.map { innerWidth * $0.height / max($0.width, 1) }
         }
+        let innerWidth = canvasWidth - 2 * border
 
         var rects: [CGRect] = []
         var top = border
@@ -107,6 +114,7 @@ public struct FrameLayout: Equatable, Sendable {
         canvasSize = canvas.size
         imageRect = rects.dropFirst().reduce(rects.first ?? canvas) { $0.union($1) }.intersection(canvas)
         matRects = rects
+        canvasBoxes = boxes
         blurRadii = boxes.map { $0.blur * CanvasBox.maxBlurFraction * canvasWidth }
         // The border never takes more than a quarter of the box's shorter side from each edge, so a photo is left.
         imageRects = zip(boxes, rects).map { box, rect in

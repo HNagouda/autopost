@@ -21,14 +21,14 @@ public enum FrameRenderer {
     ) -> CGImage? {
         let width = Int(layout.canvasSize.width.rounded())
         let height = Int(layout.canvasSize.height.rounded())
-        guard let first = images.first, let context = CGContext(
+        guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         ) else { return nil }
 
         let canvas = CGRect(x: 0, y: 0, width: width, height: height)
         context.interpolationQuality = .high
-        drawBackground(in: context, canvas: canvas, image: first, frame: frame)
+        drawBackground(in: context, canvas: canvas, image: images.first, frame: frame)
 
         for (index, (image, rect)) in zip(images, layout.imageRects).enumerated() {
             let radius = layout.blurRadii.indices.contains(index) ? layout.blurRadii[index] : 0
@@ -37,10 +37,20 @@ public enum FrameRenderer {
             let sharp = isSharpening && radius == 0 ? sharpened(image) ?? image : image
             let photo = radius > 0 ? blurred(sharp, sigma: radius / fill) ?? sharp : sharp
             let mat = layout.matRects.indices.contains(index) && layout.matRects[index] != rect ? layout.matRects[index] : nil
+            context.saveGState()
+            if layout.canvasBoxes.indices.contains(index) {
+                let box = layout.canvasBoxes[index]
+                let center = flipped(layout.matRects[index], canvasHeight: canvas.height)
+                context.translateBy(x: center.midX, y: center.midY)
+                context.rotate(by: -box.rotation * .pi / 180)
+                context.scaleBy(x: box.flipHorizontal ? -1 : 1, y: box.flipVertical ? -1 : 1)
+                context.translateBy(x: -center.midX, y: -center.midY)
+            }
             draw(
                 photo, filling: flipped(rect, canvasHeight: canvas.height), mat: mat.map { flipped($0, canvasHeight: canvas.height) },
                 in: context, frame: frame, slideWidth: canvas.width / Double(max(layout.slideCount, 1))
             )
+            context.restoreGState()
         }
 
         let captionBoxes = caption.flatMap { frame.captionBox($0, in: layout) }.map { [$0] } ?? []
@@ -90,11 +100,11 @@ public enum FrameRenderer {
         CGRect(x: rect.minX, y: canvasHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    private static func drawBackground(in context: CGContext, canvas: CGRect, image: CGImage, frame: FrameSettings) {
+    private static func drawBackground(in context: CGContext, canvas: CGRect, image: CGImage?, frame: FrameSettings) {
         context.setFillColor(CGColor(srgbRed: frame.color.red, green: frame.color.green, blue: frame.color.blue, alpha: 1))
         context.fill(canvas)
 
-        guard frame.background == .blur, let blurred = blurredFill(image, canvas: canvas) else { return }
+        guard frame.background == .blur, let image, let blurred = blurredFill(image, canvas: canvas) else { return }
         context.draw(blurred, in: canvas)
     }
 

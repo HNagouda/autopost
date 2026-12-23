@@ -32,6 +32,11 @@ public struct CanvasBox: Codable, Equatable, Sendable {
     // How much the photo is blurred, from 0 for sharp to 1 for the most. A blurred background lets the photos on
     // top of it stand out.
     public var blur = 0.0
+    /// Clockwise rotation in degrees, around the centre of the box.
+    public var locksAspectRatio = false
+    public var rotation = 0.0
+    public var flipHorizontal = false
+    public var flipVertical = false
 
     // The blur at 1, as a fraction of the slide width.
     public static let maxBlurFraction = 0.04
@@ -54,6 +59,10 @@ public struct CanvasBox: Codable, Equatable, Sendable {
         height = try container.decode(Double.self, forKey: .height)
         border = try container.decode(.border, default: 0)
         blur = try container.decode(.blur, default: 0)
+        locksAspectRatio = try container.decode(.locksAspectRatio, default: false)
+        rotation = try container.decode(.rotation, default: 0)
+        flipHorizontal = try container.decode(.flipHorizontal, default: false)
+        flipVertical = try container.decode(.flipVertical, default: false)
     }
 
     public var maxX: Double { x + width }
@@ -71,6 +80,7 @@ public struct CanvasBox: Codable, Equatable, Sendable {
         box.y = min(max(y.isFinite ? y : 0, Self.minimumSide - box.height), 1 - Self.minimumSide)
         box.border = min(max(border.isFinite ? border : 0, 0), Self.maxBorder)
         box.blur = min(max(blur.isFinite ? blur : 0, 0), 1)
+        box.rotation = rotation.isFinite ? rotation.remainder(dividingBy: 360) : 0
         return box
     }
 
@@ -80,6 +90,8 @@ public struct CanvasBox: Codable, Equatable, Sendable {
         let end = min(max((maxX - 0.000_001).rounded(.up), start + 1), Double(slideCount))
         var background = CanvasBox(x: start, y: 0, width: end - start, height: 1)
         background.blur = blur
+        background.flipHorizontal = flipHorizontal
+        background.flipVertical = flipVertical
         return background
     }
 }
@@ -91,7 +103,18 @@ extension Photo {
     public static let canvasFallbackRatio = 0.8
 
     /// True when the photos of this entry are placed freely by `boxes` rather than fitted or stacked.
-    public var isCanvas: Bool { !boxes.isEmpty }
+    public var isCanvas: Bool { isBlankCanvas || !boxes.isEmpty }
+
+    static func blankCanvasURL(_ id: UUID) -> URL { URL(string: "autopost:blank-canvas/\(id)")! }
+
+    public static func blankCanvas(color: FrameColor = .white) -> Photo {
+        let id = UUID()
+        var canvas = Photo(url: blankCanvasURL(id))
+        canvas.id = id
+        canvas.isBlankCanvas = true
+        canvas.canvasBackgroundColor = color
+        return canvas
+    }
 
     /// One canvas holding every photo of `photos`, stacks taken apart, arranged by `template`. The first photo's
     /// text boxes become the canvas's.
@@ -109,6 +132,7 @@ extension Photo {
     /// order from left to right, and the ones the arrangement uses as backgrounds are drawn first, under the others.
     /// A new `seed` gives another variation of the same arrangement.
     public mutating func arrange(_ template: CanvasTemplate, slideRatio: Double, seed: UInt64) {
+        guard !images.isEmpty else { return }
         // A grid stays a grid afterwards: it is laid out again whenever its slides, spacing or photos change.
         gridSpacing = template == .grid ? CanvasGrid.defaultSpacing : nil
         let arrangement = template.arrangement(photoCount: images.count, slideRatio: slideRatio, seed: seed)
@@ -141,6 +165,8 @@ extension Photo {
             var box = cell
             box.border = old.border
             box.blur = old.blur
+            box.flipHorizontal = old.flipHorizontal
+            box.flipVertical = old.flipVertical
             return box
         }
     }
@@ -155,7 +181,7 @@ extension Photo {
 
     /// The photos of a canvas as separate entries again, in drawing order. The first keeps the canvas's text boxes.
     public var brokenApart: [Photo] {
-        return [unstackedSingle] + stacked
+        return isBlankCanvas ? [] : [unstackedSingle] + stacked
     }
 
     /// Moves the photo at `index` to another place in the drawing order; the last place is drawn on top.
@@ -169,9 +195,21 @@ extension Photo {
     }
 
     /// Takes the photo at `index` off the canvas or out of the stack and returns it as an entry of its own. The
-    /// last photo stays, so a stack of two becomes a single photo.
+    /// Removing the last canvas photo leaves a blank canvas; a stack of two becomes a single photo.
     public mutating func removeImage(at index: Int) -> Photo? {
-        guard isCanvas || isStack, images.count > 1, images.indices.contains(index) else { return nil }
+        guard (isCanvas || isStack), images.indices.contains(index) else { return nil }
+        if isCanvas && images.count == 1 {
+            var removed = unstackedSingle
+            removed.id = UUID()
+            removed.textBoxes = []
+            isBlankCanvas = true
+            url = Self.blankCanvasURL(id)
+            crop = .full
+            cameraOverrides = CameraSettings()
+            boxes = []
+            gridSpacing = nil
+            return removed
+        }
         var parts = imageParts
         var placed = boxes
         let removed = parts.remove(at: index)
@@ -188,12 +226,31 @@ extension Photo {
     }
 
     /// Adds photos on top of the canvas, each a little further right and down so none hides the one before.
-    public mutating func addImages(_ urls: [URL]) {
+    public mutating func addImages(_ urls: [URL], at point: CGPoint? = nil, imageSizes: [CGSize] = [], slideRatio: Double = Photo.canvasFallbackRatio) {
+        addImageLayers(urls.map { Photo(url: $0) }, at: point, imageSizes: imageSizes, slideRatio: slideRatio)
+    }
+
+    /// Adds independent layers from project photos, keeping their crop and camera settings.
+    public mutating func addImageLayers(_ photos: [Photo], at point: CGPoint? = nil, imageSizes: [CGSize] = [], slideRatio: Double = Photo.canvasFallbackRatio) {
         guard isCanvas else { return }
-        for url in urls {
-            let step = Double(boxes.count % CanvasBox.addedSteps) * CanvasBox.addedStep
-            stacked.append(Photo(url: url))
-            boxes.append(CanvasBox(x: CanvasBox.addedOrigin + step, y: CanvasBox.addedOrigin + step, width: CanvasBox.addedWidth, height: CanvasBox.addedHeight)
+        for (index, image) in photos.enumerated() {
+            let single = image.unstackedSingle.duplicated()
+            let step = Double((point == nil ? boxes.count : index) % CanvasBox.addedSteps) * CanvasBox.addedStep
+            let size = imageSizes.indices.contains(index) ? imageSizes[index] : nil
+            let aspect = size.map { $0.width / max($0.height, 1) / slideRatio }
+            let width = min(CanvasBox.addedWidth, (aspect ?? 1.2) * CanvasBox.addedHeight)
+            let height = min(CanvasBox.addedHeight, width / max(aspect ?? 1.2, 0.0001))
+            let x = point.map { $0.x - width / 2 } ?? CanvasBox.addedOrigin
+            let y = point.map { $0.y - height / 2 } ?? CanvasBox.addedOrigin
+            if isBlankCanvas {
+                url = single.url
+                crop = single.crop
+                cameraOverrides = single.cameraOverrides
+                isBlankCanvas = false
+            } else {
+                stacked.append(single)
+            }
+            boxes.append(CanvasBox(x: x + step, y: y + step, width: width, height: height)
                 .kept(onSlides: slideCount))
         }
     }

@@ -90,6 +90,11 @@ struct PhotoEditorView: View {
                 .overlay {
                     TextBoxOverlay(postID: postID, photo: photo, layout: layout, onInteract: focusCanvas)
                 }
+                .dropDestination(for: URL.self) { urls, location in
+                    guard photo.isCanvas else { return false }
+                    let point = CGPoint(x: location.x / (width / Double(photo.slideCount)), y: location.y / layout.canvasSize.height)
+                    return store.addPhotos(urls, toCanvas: photo.id, in: postID, at: point, movesProjectPhotos: NSEvent.modifierFlags.contains(.command))
+                }
 
             Group {
                 if isScrolling {
@@ -115,7 +120,9 @@ struct PhotoEditorView: View {
     private func canvasMenu(photo: Photo) -> some View {
         Button("Add Text Box") { editor.addTextBox(in: store, postID: postID) }
         Button("Paste") { editor.paste(in: store, postID: postID) }
-        if !photo.isCanvas {
+        if photo.isCanvas {
+            Button("Add Photos…") { editor.importPhotos(in: store) }
+        } else {
             Button("Crop Photo") { editor.crop(photo.id, in: store, postID: postID) }
         }
         Divider()
@@ -291,6 +298,7 @@ private struct Filmstrip: View {
     private static let height = 84.0
 
     @Environment(EditorSession.self) private var editor
+    @Environment(LibraryStore.self) private var store
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -305,6 +313,17 @@ private struct Filmstrip: View {
                             .opacity(editor.photoID == photo.id ? 1 : 0.7)
                             .id(photo.id)
                             .onTapGesture { editor.open(photo.id) }
+                            .draggable(photo.projectDragURL)
+                            .contextMenu {
+                                Button("Copy") { store.copyProjectPhotos([photo.id], in: post.id) }
+                                Button("Duplicate Photo") { store.duplicatePhotos([photo.id], in: post.id) }
+                                if let canvasID = editor.photoID, canvasID != photo.id, !photo.isCanvas,
+                                   store.photo(canvasID, in: post.id)?.isCanvas == true {
+                                    Button("Add Copy to Canvas") { store.addPhotos([photo.projectDragURL], toCanvas: canvasID, in: post.id) }
+                                    Button("Move to Canvas") { store.addPhotos([photo.projectDragURL], toCanvas: canvasID, in: post.id, movesProjectPhotos: true) }
+                                }
+                            }
+                            .help("Drag onto the open canvas to add a copy. Hold Command to move the photo onto it.")
                     }
                 }
                 .padding(.horizontal, 16)

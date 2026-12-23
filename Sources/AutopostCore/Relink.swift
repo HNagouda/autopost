@@ -20,7 +20,7 @@ extension Library {
         }
 
         func relinkImages(of photo: inout Photo) {
-            if let url = relinked(photo.url) {
+            if !photo.isBlankCanvas, let url = relinked(photo.url) {
                 photo.url = url
                 changed += 1
             }

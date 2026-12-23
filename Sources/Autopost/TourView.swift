@@ -153,7 +153,7 @@ private struct TourPage {
         TourPage(
             symbol: "square.stack",
             title: "Panoramas and stacks",
-            text: "Select a wide photo and pick Split in the bar below the grid to spread it across 2 or 3 slides, so it scrolls past as one picture. Click Stack in the toolbar and pick two or three landscape photos to put them on one slide; each is cropped to fill its place.",
+            text: "Select a wide photo and pick Split in the bar below the grid to spread it across 2 or 3 slides, so it scrolls past as one picture. Click Stack in the toolbar and pick two or more photos to put them on one slide; each is cropped to fill its place.",
             keys: [
                 KeyHint(key: "⌘G", meaning: "Stack the selected photos on one slide"),
                 KeyHint(key: "⇧⌘G", meaning: "Unstack them again"),

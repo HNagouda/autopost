@@ -99,7 +99,8 @@ private func properties(of url: URL) -> [CFString: Any] {
     }
 }
 
-@Test func stackOfTwoPhotosExportsAsOneSlide() async throws {
+@Test(arguments: [2, 12, 50])
+func stackExportsAsOneSlide(count: Int) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -108,7 +109,7 @@ private func properties(of url: URL) -> [CFString: Any] {
 
     var post = Post(name: "Alps", frame: FrameSettings())
     var stack = Photo(url: sourceURL)
-    stack.stacked = [Photo(url: sourceURL)]
+    stack.stacked = (1..<count).map { _ in Photo(url: sourceURL) }
     post.photos = [stack]
     var settings = ExportSettings()
     settings.destination = folder
@@ -144,4 +145,56 @@ func exportFolderNameStaysInsideTheExportFolder(name: String, folder: String) {
 
     #expect(box.width == CanvasBox.maximumWidth)
     #expect(box.height == CanvasBox.maximumHeight)
+}
+
+
+@Test func blankCanvasExportsWithoutImageFiles() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var canvas = Photo.blankCanvas()
+    canvas.setCanvasSlideCount(2)
+    var post = Post(name: "Blank", frame: FrameSettings())
+    post.photos = [canvas]
+    var settings = ExportSettings()
+    settings.destination = folder
+    let files = try await PostExporter.export(post, settings: settings, cameraNames: [:]) { _ in }
+    #expect(files.count == 2)
+    for file in files {
+        #expect(properties(of: file)[kCGImagePropertyPixelWidth] as? Int == 1080)
+        #expect(properties(of: file)[kCGImagePropertyPixelHeight] as? Int == 1350)
+    }
+}
+
+@Test func canvasRotationAndFlipAreRenderedAroundThePhotoCentre() throws {
+    let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    let source = CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+                           space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    source.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    source.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+    source.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+    source.fill(CGRect(x: 20, y: 0, width: 20, height: 20))
+    let image = try #require(source.makeImage())
+    var frame = FrameSettings()
+    frame.ratio = .square
+    var box = CanvasBox(x: 0.3, y: 0.4, width: 0.4, height: 0.2)
+    box.rotation = 90
+    box.flipHorizontal = true
+    let layout = FrameLayout(canvasBoxes: [box], slideCount: 1, frame: frame, canvasWidth: 100)
+    let rendered = try #require(FrameRenderer.render(images: [image], layout: layout, frame: frame, caption: nil, textBoxes: [], isSharpening: false))
+
+    func pixel(_ x: Int, _ y: Int) throws -> [UInt8] {
+        let sample = try #require(rendered.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+        let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                space: colorSpace, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Array(UnsafeBufferPointer(start: context.data!.assumingMemoryBound(to: UInt8.self), count: 3))
+    }
+
+    let top = try pixel(50, 35)
+    let bottom = try pixel(50, 65)
+    let outside = try pixel(35, 50)
+    #expect(top == [0, 0, 255])
+    #expect(bottom == [255, 0, 0])
+    #expect(outside == [255, 255, 255])
 }

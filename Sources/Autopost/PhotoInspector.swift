@@ -27,7 +27,7 @@ struct PhotoInspector: View {
                     TextBoxInspector(postID: postID, photoID: photoID, box: box)
                 }
                 // Last, as in Lightroom's Metadata panel: reference, not a setting.
-                PhotoInfoSection(photo: infoPhoto(of: photo))
+                if !photo.isBlankCanvas { PhotoInfoSection(photo: infoPhoto(of: photo)) }
             }
             .formStyle(.grouped)
             .amoledBackground(theme)
