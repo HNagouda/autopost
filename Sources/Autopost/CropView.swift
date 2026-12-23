@@ -223,12 +223,15 @@ struct CropView: View {
 
         return HStack(spacing: 12) {
             if photo.isStack {
-                Picker("Photo", selection: Binding(get: { editor.cropImageIndex }, set: { editor.cropImage($0, in: store, postID: postID) })) {
+                let picker = Picker("Photo", selection: Binding(get: { editor.cropImageIndex }, set: { editor.cropImage($0, in: store, postID: postID) })) {
                     ForEach(photo.images.indices, id: \.self) { Text(Self.stackPlaceLabel($0, count: photo.images.count)).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                .fixedSize()
                 .help("Which photo of the stack to crop")
+                if photo.images.count <= 3 {
+                    picker.pickerStyle(.segmented).fixedSize()
+                } else {
+                    picker.pickerStyle(.menu).fixedSize()
+                }
             }
             if lockedShape == nil {
                 Picker("Shape", selection: Binding(get: { editor.cropShape }, set: { editor.useCropShape($0, imageAspect: imageAspect) })) {
@@ -284,6 +287,7 @@ struct CropView: View {
 
     /// "Top", "Middle", "Bottom" for a stack of three; "Top", "Bottom" for two.
     private static func stackPlaceLabel(_ index: Int, count: Int) -> String {
+        if count > 3 { return "Photo \(index + 1)" }
         if index == 0 { return "Top" }
         return index == count - 1 ? "Bottom" : "Middle"
     }

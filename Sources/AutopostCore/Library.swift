@@ -45,8 +45,6 @@ public struct ExportSettings: Codable, Equatable, Sendable {
 public struct Photo: Codable, Identifiable, Equatable, Sendable {
     // Instagram shows one slide at a time, so a panorama over more than three slides gets too thin to read.
     public static let maxSlideCount = 3
-    // Three landscape photos already fill a portrait slide; a fourth would be a strip.
-    public static let maxStackSize = 3
 
     public var id = UUID()
     public var url: URL
@@ -94,7 +92,7 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
             boxes = decodedBoxes.map { $0.kept(onSlides: slideCount) }
             gridSpacing = try container.decodeIfPresent(Double.self, forKey: .gridSpacing).map(CanvasGrid.clamped)
         } else {
-            stacked = decodedStack.prefix(Self.maxStackSize - 1).map(\.unstackedSingle)
+            stacked = decodedStack.map(\.unstackedSingle)
             slideCount = stacked.isEmpty ? min(max(decodedSlides, 1), Self.maxSlideCount) : 1
         }
     }

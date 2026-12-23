@@ -99,7 +99,8 @@ private func properties(of url: URL) -> [CFString: Any] {
     }
 }
 
-@Test func stackOfTwoPhotosExportsAsOneSlide() async throws {
+@Test(arguments: [2, 12, 50])
+func stackExportsAsOneSlide(count: Int) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -108,7 +109,7 @@ private func properties(of url: URL) -> [CFString: Any] {
 
     var post = Post(name: "Alps", frame: FrameSettings())
     var stack = Photo(url: sourceURL)
-    stack.stacked = [Photo(url: sourceURL)]
+    stack.stacked = (1..<count).map { _ in Photo(url: sourceURL) }
     post.photos = [stack]
     var settings = ExportSettings()
     settings.destination = folder

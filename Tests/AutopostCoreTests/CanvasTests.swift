@@ -276,7 +276,7 @@ func templatePlacesEveryPhotoInsideItsSlides(template: CanvasTemplate, count: In
     let loaded = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(canvas))
 
     #expect(!loaded.isCanvas)
-    #expect(loaded.images.count == Photo.maxStackSize)
+    #expect(loaded.images.count == canvas.images.count)
 }
 
 @Test func movedBoxSnapsItsEdgeToASeam() {
@@ -364,4 +364,14 @@ private func stackWithKeptText() -> Photo {
         #expect(box.width >= CanvasBox.minimumSide - 0.000_001 && box.height >= CanvasBox.minimumSide - 0.000_001)
         #expect(box.x >= 0 && box.maxX <= 1.000_001 && box.y >= 0 && box.maxY <= 1.000_001)
     }
+}
+
+@Test func largeStackSurvivesSavingAndLoading() throws {
+    var stack = photo("top")
+    stack.stacked = (1...19).map { photo("\($0)") }
+    let loaded = try JSONDecoder().decode(Photo.self, from: JSONEncoder().encode(stack))
+
+    #expect(loaded == stack)
+    #expect(loaded.images.count == 20)
+    #expect(loaded.slideCount == 1)
 }
