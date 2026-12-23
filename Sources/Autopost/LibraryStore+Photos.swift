@@ -29,14 +29,31 @@ extension LibraryStore {
         }
     }
 
-    /// Splits a drop on `post` into its own photos to move and new files to add. Dragging one selected photo
-    /// carries the whole selection.
+    /// Makes independent project entries using the same source files, in carousel order beside their originals.
+    @discardableResult
+    func duplicatePhotos(_ ids: Set<Photo.ID>, in postID: Post.ID) -> [Photo.ID] {
+        guard let post = post(postID) else { return [] }
+        let originals = post.photos.filter { ids.contains($0.id) }
+        guard !originals.isEmpty else { return [] }
+        let copies = originals.map { $0.duplicated() }
+        let byOriginal = Dictionary(uniqueKeysWithValues: zip(originals.map(\.id), copies))
+        asOneUndoStep {
+            update(postID) { post in
+                post.photos = post.photos.flatMap { photo in
+                    byOriginal[photo.id].map { [photo, $0] } ?? [photo]
+                }
+            }
+        }
+        selectedPhotoIDs = Set(copies.map(\.id))
+        toast = Toast(message: "Duplicated \(Self.photoCount(copies.count))", systemImage: "plus.square.on.square", undoDepth: undoDepth)
+        return copies.map(\.id)
+    }
+
+    /// Splits a drop into project entries to move and files from Finder to import.
     func splitDrop(_ urls: [URL], on post: Post) -> (moving: Set<Photo.ID>, newFiles: [URL]) {
-        let dragged = Set(post.photos.filter { urls.contains($0.url) }.map(\.id))
-        // An empty drag is a subset of any selection, so files from Finder must not pick up the selected photos.
+        let dragged = Set(urls.compactMap(Photo.projectPhotoID(from:))).intersection(post.photos.map(\.id))
         let carriesSelection = !dragged.isEmpty && dragged.isSubset(of: selectedPhotoIDs)
-        let newFiles = urls.filter { url in !post.photos.contains { $0.url == url } }
-        return (carriesSelection ? selectedPhotoIDs : dragged, newFiles)
+        return (carriesSelection ? selectedPhotoIDs : dragged, urls.filter(\.isFileURL))
     }
 
     /// Moves photos to another place in the same post, keeping their order, in front of `target` or to the end.

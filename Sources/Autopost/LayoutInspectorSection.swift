@@ -40,6 +40,7 @@ struct LayoutInspectorSection: View {
             }
             if !(selected.count == 1 && (selected[0].isStack || selected[0].isCanvas)) {
                 LabeledContent("Canvas") {
+                    Button("New Blank Canvas") { editor.open(store.makeBlankCanvas(in: postID)) }
                     Button(selected.isEmpty || store.pickingLayout == .stack ? "Choose Photos…" : "Make Canvas") {
                         if let id = store.startCanvas(in: postID) { editor.open(id) }
                     }

@@ -138,6 +138,15 @@ final class EditorSession {
         store.removePhotos([photoID], from: postID)
     }
 
+    func importPhotos(in store: LibraryStore) {
+        let urls = FileImport.choosePhotos(allowsFolders: false)
+        if let postID = store.selectedPostID, let photoID, store.photo(photoID, in: postID)?.isCanvas == true {
+            store.addPhotos(urls, toCanvas: photoID, in: postID)
+        } else {
+            store.addPhotosToSelectedPost(urls)
+        }
+    }
+
     func paste(in store: LibraryStore, postID: Post.ID) {
         guard let photoID else { return }
         if let id = store.pasteTextBox(onto: photoID, in: postID) { select(id) }

@@ -70,7 +70,7 @@ public enum PostExporter {
         _ photo: Photo, to targets: [URL], frame: FrameSettings, settings: ExportSettings, cameraNames: [String: String]
     ) throws {
         let sources = try photo.images.map { try ImageSource(url: $0.url) }
-        let caption = frame.caption(exifLine: photo.cameraSettings(exif: sources[0].cameraSettings, cameraNames: cameraNames).line)
+        let caption = photo.isCanvas ? nil : sources.first.flatMap { frame.caption(exifLine: photo.cameraSettings(exif: $0.cameraSettings, cameraNames: cameraNames).line) }
         let croppedSizes = zip(photo.images, sources).map { image, source in image.crop.size(of: source.pixelSize) }
         let width = canvasWidth(for: photo, croppedSizes: croppedSizes, frame: frame, size: settings.size, hasCaption: caption != nil)
 
@@ -92,7 +92,7 @@ public enum PostExporter {
             images: images, layout: layout, frame: frame, caption: caption, textBoxes: photo.textBoxes, isSharpening: settings.isSharpening
         ) else { throw ExportError.renderFailed(photo.url) }
 
-        let metadata = settings.keepsMetadata ? sources[0].exportMetadata(stripsLocation: settings.stripsLocation) : [:]
+        let metadata = settings.keepsMetadata ? (sources.first?.exportMetadata(stripsLocation: settings.stripsLocation) ?? [:]) : [:]
         for (index, target) in targets.enumerated() {
             let slide = layout.slideCount > 1 ? FrameRenderer.slide(index, of: framed, layout: layout) : framed
             guard let slide else { throw ExportError.renderFailed(photo.url) }
@@ -112,7 +112,7 @@ public enum PostExporter {
         let unit = FrameLayout(photo: photo, imageSizes: croppedSizes, frame: frame, canvasWidth: 1, hasCaption: hasCaption)
         // A canvas of many slides is drawn as one picture, so its slides share the width three slides may have.
         let widest = maxCanvasWidth * Double(Photo.maxSlideCount) / Double(max(photo.slideCount, Photo.maxSlideCount))
-        let native = min((1 / fillScale(croppedSizes[0], into: unit.imageRects[0])).rounded(), widest)
+        let native = croppedSizes.first.map { min((1 / fillScale($0, into: unit.imageRects[0])).rounded(), widest) } ?? 1080
         guard photo.isCanvas else { return native }
 
         // The first photo of a canvas may sit in a small box, and its native size there would make the whole canvas

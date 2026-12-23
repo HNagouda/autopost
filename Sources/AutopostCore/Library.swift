@@ -62,6 +62,8 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
     // One box per photo of `images` when this entry is a canvas, on which the photos are placed freely across its
     // slides. Empty for an ordinary photo, a panorama and a stack.
     public var boxes: [CanvasBox] = []
+    public var isBlankCanvas = false
+    public var canvasBackgroundColor: FrameColor?
     // Set while a canvas is a grid: the space around and between its photos, in slide widths. The boxes are then
     // worked out from it, so the grid re-flows when slides or photos are added. Nil when photos are placed by hand.
     public var gridSpacing: Double?
@@ -86,7 +88,12 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
         let decodedSlides = try container.decode(.slideCount, default: 1)
         // A canvas needs exactly one box per photo; anything else is read as a stack or a single photo.
         let decodedBoxes = try container.decode(.boxes, default: [CanvasBox]())
-        if !decodedBoxes.isEmpty, decodedBoxes.count == decodedStack.count + 1 {
+        canvasBackgroundColor = try container.decodeIfPresent(FrameColor.self, forKey: .canvasBackgroundColor)
+        isBlankCanvas = try container.decode(.isBlankCanvas, default: false) && decodedStack.isEmpty && decodedBoxes.isEmpty
+        if isBlankCanvas {
+            url = Self.blankCanvasURL(id)
+            slideCount = min(max(decodedSlides, 1), Self.maxCanvasSlides)
+        } else if !decodedBoxes.isEmpty, decodedBoxes.count == decodedStack.count + 1 {
             stacked = decodedStack.map(\.unstackedSingle)
             slideCount = min(max(decodedSlides, 1), Self.maxCanvasSlides)
             boxes = decodedBoxes.map { $0.kept(onSlides: slideCount) }
@@ -97,19 +104,39 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Identifies a project entry during a drag, even when several entries refer to the same file.
+    public var projectDragURL: URL { URL(string: "autopost-photo://\(id.uuidString)")! }
+
+    public static func projectPhotoID(from url: URL) -> UUID? {
+        guard url.scheme == "autopost-photo", let host = url.host else { return nil }
+        return UUID(uuidString: host)
+    }
+
     /// The photos of this entry: itself, then the ones stacked below it, or on a canvas the ones drawn over it.
-    public var images: [Photo] { [self] + stacked }
+    public var images: [Photo] { isBlankCanvas ? [] : [self] + stacked }
 
     public var isStack: Bool { !stacked.isEmpty && boxes.isEmpty }
 
     /// This photo on its own, on one slide.
     var unstackedSingle: Photo {
         var single = self
+        single.isBlankCanvas = false
+        single.canvasBackgroundColor = nil
         single.stacked = []
         single.boxes = []
         single.gridSpacing = nil
         single.slideCount = 1
         return single
+    }
+
+    /// The post frame with any settings belonging to this entry applied to it.
+    public func frame(in postFrame: FrameSettings) -> FrameSettings {
+        var frame = postFrame.applying(adjustments)
+        if isCanvas, let canvasBackgroundColor {
+            frame.color = canvasBackgroundColor
+            frame.background = .color
+        }
+        return frame
     }
 
     /// The same photo, border, crop and text as a new entry, for duplicating a post.
@@ -122,6 +149,9 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
         copy.slideCount = slideCount
         copy.stacked = stacked.map { $0.duplicated() }
         copy.boxes = boxes
+        copy.isBlankCanvas = isBlankCanvas
+        copy.canvasBackgroundColor = canvasBackgroundColor
+        if isBlankCanvas { copy.url = Self.blankCanvasURL(copy.id) }
         copy.gridSpacing = gridSpacing
         return copy
     }
@@ -146,7 +176,7 @@ public struct Post: Codable, Identifiable, Equatable, Sendable {
 
     /// The post's frame with this photo's own border and position applied.
     public func frame(for photo: Photo) -> FrameSettings {
-        frame.applying(photo.adjustments)
+        photo.frame(in: frame)
     }
 }
 

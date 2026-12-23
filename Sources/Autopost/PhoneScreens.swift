@@ -270,7 +270,7 @@ struct FilledFramedPhoto: View {
 
     var body: some View {
         let slideRatio = FramedPhotoView.canvasRatio(
-            photo: photo, frame: frame.applying(photo.adjustments), thumbnails: FramedPhotoView.loadedThumbnails(for: photo, in: thumbnails),
+            photo: photo, frame: photo.frame(in: frame), thumbnails: FramedPhotoView.loadedThumbnails(for: photo, in: thumbnails),
             cameraNames: store.library.cameraNames
         ) / Double(photo.slideCount)
         let height = width / ratio

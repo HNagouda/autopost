@@ -133,7 +133,7 @@ struct PostGridView: View {
         .onTapGesture {
             if NSApp.currentEvent?.clickCount == 2 { editor.open(photo.id) } else { select(photo.id) }
         }
-        .draggable(photo.url) { dragPreview(photo) }
+        .draggable(photo.projectDragURL) { dragPreview(photo) }
         .dropDestination(for: URL.self) { urls, _ in
             receive(urls, before: photo.id)
         } isTargeted: { isTargeted in
@@ -149,6 +149,7 @@ struct PostGridView: View {
 
     /// "DSC01234.jpg", "DSC01234.jpg · 2 slides", "Stack of 3", "Canvas of 5 · 3 slides".
     private static func tileLabel(_ photo: Photo) -> String {
+        if photo.isBlankCanvas { return "Blank canvas · \(photo.slideCount) slide\(photo.slideCount == 1 ? "" : "s")" }
         if photo.isCanvas { return "Canvas of \(photo.images.count) · \(photo.slideCount == 1 ? "1 slide" : "\(photo.slideCount) slides")" }
         if photo.isStack { return "Stack of \(photo.images.count)" }
         if photo.slideCount > 1 { return "\(photo.url.lastPathComponent) · \(photo.slideCount) slides" }
@@ -159,7 +160,7 @@ struct PostGridView: View {
     /// directly, because a drag preview is rendered outside the window and has none of its environment.
     private func dragPreview(_ photo: Photo) -> some View {
         let count = store.selectedPhotoIDs.contains(photo.id) ? store.selectedPhotoIDs.count : 1
-        let image = thumbnails.croppedImage(for: photo.url, crop: photo.crop)
+        let image = photo.isBlankCanvas ? nil : thumbnails.croppedImage(for: photo.url, crop: photo.crop)
 
         return ZStack(alignment: .topTrailing) {
             if let image {
@@ -225,6 +226,7 @@ struct PostGridView: View {
         if !photo.isCanvas {
             Button("Crop Photo") { editor.crop(photo.id, in: store, postID: postID) }
         }
+        Button(targets.count == 1 ? "Duplicate Photo" : "Duplicate Photos") { store.duplicatePhotos(targets, in: postID) }
         Button("Make First Photo") {
             store.movePhoto(photo.id, in: postID, toPosition: 1)
         }
@@ -250,7 +252,7 @@ struct PostGridView: View {
         }
         if let missing = missingImage(of: photo) {
             Button("Locate…") { store.locate(missing) }
-        } else {
+        } else if !photo.isBlankCanvas {
             Button("Show Original in Finder") { NSWorkspace.shared.activateFileViewerSelecting([photo.url]) }
         }
         Divider()
@@ -314,8 +316,10 @@ private struct SelectionBar: View {
                 .help("Place these photos freely across slides, so they can cross from one slide into the next")
                 // Shown even when the selection can't be stacked yet, so the layout is in sight from the first click.
                 Button("Stack", systemImage: "square.stack") { store.startStacking(in: post.id) }
-                    .help("Put two or three photos on one slide, above each other (⌘G)")
+                    .help("Put two or more photos on one slide, above each other (⌘G)")
             }
+            Button("Duplicate", systemImage: "plus.square.on.square") { store.duplicatePhotos(store.selectedPhotoIDs, in: post.id) }
+                .help("Duplicate the selected photos (⌘D)")
             Button("Remove", systemImage: "trash", role: .destructive) {
                 store.removePhotos(store.selectedPhotoIDs, from: post.id)
             }
@@ -346,7 +350,7 @@ private struct LayoutPickingBar: View {
         let count = post.photos.filter { store.selectedPhotoIDs.contains($0.id) }.count
 
         HStack(spacing: 14) {
-            Text(pick == .stack ? "Click two or three photos to stack on one slide" : "Click the photos to place on a canvas")
+            Text(pick == .stack ? "Click two or more photos to stack on one slide" : "Click the photos to place on a canvas")
                 .fontWeight(.medium)
             Text("\(count) picked")
                 .foregroundStyle(.secondary)

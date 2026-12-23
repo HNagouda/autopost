@@ -23,6 +23,7 @@ public struct FrameLayout: Equatable, Sendable {
     public var matRects: [CGRect] = []
     // On a canvas, how far each photo is blurred, in the canvas's own units; 0 is sharp. Empty for everything else.
     public var blurRadii: [Double] = []
+    public var canvasBoxes: [CanvasBox] = []
     // How many slides the canvas is cut into, side by side.
     public var slideCount = 1
 
@@ -113,6 +114,7 @@ public struct FrameLayout: Equatable, Sendable {
         canvasSize = canvas.size
         imageRect = rects.dropFirst().reduce(rects.first ?? canvas) { $0.union($1) }.intersection(canvas)
         matRects = rects
+        canvasBoxes = boxes
         blurRadii = boxes.map { $0.blur * CanvasBox.maxBlurFraction * canvasWidth }
         // The border never takes more than a quarter of the box's shorter side from each edge, so a photo is left.
         imageRects = zip(boxes, rects).map { box, rect in
