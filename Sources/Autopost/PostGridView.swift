@@ -226,6 +226,9 @@ struct PostGridView: View {
         if !photo.isCanvas {
             Button("Crop Photo") { editor.crop(photo.id, in: store, postID: postID) }
         }
+        Button("Copy") { store.copyProjectPhotos(targets, in: postID) }
+        Button("Paste") { store.pasteProjectPhotos(in: postID, after: photo.id) }
+            .disabled(!store.hasCopiedProjectPhotos)
         Button(targets.count == 1 ? "Duplicate Photo" : "Duplicate Photos") { store.duplicatePhotos(targets, in: postID) }
         Button("Make First Photo") {
             store.movePhoto(photo.id, in: postID, toPosition: 1)

@@ -95,6 +95,8 @@ struct SidebarView: View {
         Divider()
         Button("Rename") { store.renamingPostID = post.id }
         Button("Duplicate") { store.duplicatePost(post.id) }
+        Button("Paste Photos") { store.pasteProjectPhotos(in: post.id) }
+            .disabled(!store.hasCopiedProjectPhotos)
         Divider()
         Button("Delete Post", role: .destructive) { store.deletePost(post.id) }
     }

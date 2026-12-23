@@ -315,6 +315,7 @@ private struct Filmstrip: View {
                             .onTapGesture { editor.open(photo.id) }
                             .draggable(photo.projectDragURL)
                             .contextMenu {
+                                Button("Copy") { store.copyProjectPhotos([photo.id], in: post.id) }
                                 Button("Duplicate Photo") { store.duplicatePhotos([photo.id], in: post.id) }
                                 if let canvasID = editor.photoID, canvasID != photo.id, !photo.isCanvas,
                                    store.photo(canvasID, in: post.id)?.isCanvas == true {

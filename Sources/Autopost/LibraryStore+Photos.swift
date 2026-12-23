@@ -1,3 +1,4 @@
+import AppKit
 import AutopostCore
 import Foundation
 
@@ -27,6 +28,39 @@ extension LibraryStore {
         } else {
             createPost(photos: FileImport.photoURLs(in: urls))
         }
+    }
+
+    static let projectPasteboardType = NSPasteboard.PasteboardType("\(AppIdentity.bundleID).projectPhotos")
+
+    @discardableResult
+    func copyProjectPhotos(_ ids: Set<Photo.ID>, in postID: Post.ID) -> Bool {
+        guard let post = post(postID) else { return false }
+        let photos = post.photos.filter { ids.contains($0.id) }
+        guard !photos.isEmpty, let data = try? JSONEncoder().encode(photos) else { return false }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(data, forType: Self.projectPasteboardType)
+        return true
+    }
+
+    var hasCopiedProjectPhotos: Bool {
+        NSPasteboard.general.data(forType: Self.projectPasteboardType) != nil
+    }
+
+    @discardableResult
+    func pasteProjectPhotos(in postID: Post.ID, after target: Photo.ID? = nil) -> Bool {
+        guard post(postID) != nil,
+              let data = NSPasteboard.general.data(forType: Self.projectPasteboardType),
+              let photos = try? JSONDecoder().decode([Photo].self, from: data), !photos.isEmpty else { return false }
+        let copies = photos.map { $0.duplicated() }
+        asOneUndoStep {
+            update(postID) { post in
+                let index = target.flatMap { id in post.photos.firstIndex { $0.id == id } }.map { $0 + 1 } ?? post.photos.endIndex
+                post.photos.insert(contentsOf: copies, at: index)
+            }
+        }
+        selectedPhotoIDs = Set(copies.map(\.id))
+        toast = Toast(message: "Pasted \(Self.photoCount(copies.count))", systemImage: "doc.on.clipboard", undoDepth: undoDepth)
+        return true
     }
 
     /// Makes independent project entries using the same source files, in carousel order beside their originals.

@@ -46,16 +46,23 @@ struct AutopostCommands: Commands {
             }
             .keyboardShortcut("x")
             Button("Copy") {
-                if isEditingText || !editor.copySelectedBox(in: store, postID: selectedPostID) {
+                if isEditingText {
                     forward(#selector(NSText.copy(_:)))
+                } else if !editor.copySelectedBox(in: store, postID: selectedPostID) {
+                    let ids = editor.photoID.map { Set([$0]) } ?? store.selectedPhotoIDs
+                    if !store.copyProjectPhotos(ids, in: selectedPostID) { forward(#selector(NSText.copy(_:))) }
                 }
             }
             .keyboardShortcut("c")
             Button("Paste") {
-                if isEditingText || !editor.isOpen {
+                if isEditingText {
                     forward(#selector(NSText.paste(_:)))
-                } else {
+                } else if store.pasteProjectPhotos(in: selectedPostID, after: editor.photoID) {
+                    editor.close()
+                } else if editor.isOpen {
                     editor.paste(in: store, postID: selectedPostID)
+                } else {
+                    forward(#selector(NSText.paste(_:)))
                 }
             }
             .keyboardShortcut("v")
