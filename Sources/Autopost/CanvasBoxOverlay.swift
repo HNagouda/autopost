@@ -74,7 +74,7 @@ struct CanvasBoxOverlay: View {
 
     private func handleView(_ handle: CanvasSnapping.Handle, box: CanvasBox, index: Int) -> some View {
         let rect = rect(box)
-        let angle = box.rotation * .pi / 180
+        let angle: Double = box.rotation * .pi / 180
         let dx = Double(handle.horizontal) * rect.width / 2
         let dy = Double(handle.vertical) * rect.height / 2
         let x = rect.midX + dx * cos(angle) - dy * sin(angle)
@@ -92,7 +92,7 @@ struct CanvasBoxOverlay: View {
 
     private func rotationHandle(_ box: CanvasBox, index: Int) -> some View {
         let rect = rect(box)
-        let angle = box.rotation * .pi / 180
+        let angle: Double = box.rotation * .pi / 180
         let distance = rect.height / 2 + 24
         let x = rect.midX + distance * sin(angle)
         let y = rect.midY - distance * cos(angle)
@@ -107,8 +107,8 @@ struct CanvasBoxOverlay: View {
                 .onChanged { value in
                     let start = begin(box, index: index)
                     let center = self.rect(start)
-                    let initial = atan2(value.startLocation.y - center.midY, value.startLocation.x - center.midX)
-                    let current = atan2(value.location.y - center.midY, value.location.x - center.midX)
+                    let initial = atan2(Double(value.startLocation.y - center.midY), Double(value.startLocation.x - center.midX))
+                    let current = atan2(Double(value.location.y - center.midY), Double(value.location.x - center.midX))
                     var rotated = start
                     rotated.rotation = start.rotation + (current - initial) * 180 / .pi
                     if NSEvent.modifierFlags.contains(.shift) { rotated.rotation = (rotated.rotation / 15).rounded() * 15 }
@@ -162,8 +162,8 @@ struct CanvasBoxOverlay: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 let start = begin(box, index: index)
-                let angle = start.rotation * .pi / 180
-                let dx = value.translation.width, dy = value.translation.height
+                let angle: Double = start.rotation * .pi / 180
+                let dx = Double(value.translation.width), dy = Double(value.translation.height)
                 let localX = dx * cos(angle) + dy * sin(angle)
                 let localY = -dx * sin(angle) + dy * cos(angle)
                 guides = CanvasSnapping.resized(
